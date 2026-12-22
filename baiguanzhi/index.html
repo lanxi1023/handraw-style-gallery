@@ -19,7 +19,6 @@ h1{font-size:28px;margin:14px 0 34px}label{display:block;color:#c3cadf;font-size
 input,button{width:100%;font:inherit;border:1px solid #303851;border-radius:10px;background:#080d1a;color:white;padding:14px 16px;margin:9px 0 20px;outline-offset:3px;outline-color:#897aff}
 button{background:linear-gradient(105deg,#6751e6,#5264ef);border-color:#877cff;cursor:pointer;font-weight:600;margin-bottom:8px;box-shadow:0 8px 28px #532bda36}
 button:hover{filter:brightness(1.16)}p{margin:8px 0;color:#a5b2cf;line-height:1.6;font-size:13px;min-height:22px}
-details{font-size:13px;color:#a8b0da;cursor:pointer;margin-top:10px}
 @media(max-width:730px){section{grid-template-columns:1fr;max-width:440px}aside{padding:22px;height:156px;justify-content:start}aside small{display:none}form{padding:28px}h1{font-size:23px;margin:8px 0 22px}b{font-size:18px}canvas{left:20%}}
 </style></head>
 <body><main><section><aside><b><i></i>萍乡百官志</b><canvas aria-hidden="true"></canvas><small>PINGXIANG OFFICIALS ARCHIVE</small></aside>
@@ -27,16 +26,12 @@ details{font-size:13px;color:#a8b0da;cursor:pointer;margin-top:10px}
 <label>账号<input name="account" autocomplete="username" required placeholder="输入账号" autocapitalize="off"></label>
 <label>密码<input name="password" type="password" autocomplete="current-password" required placeholder="输入密码"></label>
 <button>登　录　 →</button><p role="status" aria-live="polite"></p>
-<details><summary>首次使用此设备</summary><p>打开专用快捷方式，或选择本机保存的授权文件。文件仅在浏览器内读取。请勿在公用设备上使用。</p><input type="file" aria-label="选择授权文件" accept=".txt"></details></form></section></main>
+</form></section></main>
 <script>
 (()=>{
-const param=new URLSearchParams(location.hash.slice(1))
-let key=param.get('device')
-if(key)history.replaceState(null,'',location.pathname)
-const form=document.querySelector('form'), status=form.querySelector('p'),file=form.querySelector('[type=file]')
-const slot='px.access.v1'
-try{key=key||localStorage.getItem(slot)}catch{}
-file.onchange=async()=>{if(file.files[0]){key=(await file.files[0].text()).trim();status.textContent='已选择文件，请登录。'}}
+if(location.hash.startsWith('#device='))history.replaceState(null,'',location.pathname)
+try{localStorage.removeItem('px.access.v1')}catch{}
+const form=document.querySelector('form'),status=form.querySelector('p')
 const c=document.querySelector('canvas'),ctx=c.getContext('2d')
 let frame=0,last=-100
 function draw(t){
@@ -67,21 +62,21 @@ function draw(t){
 draw(0)
 form.onsubmit=async e=>{
  e.preventDefault()
- if(form.account.value.trim()!=='01'||form.password.value!=='01'){status.textContent='账号或密码错误';return}
- if(!key){form.querySelector('details').open=true;status.textContent='此设备尚未启用，请选择授权文件。';return}
  const button=form.querySelector('button')
  button.disabled=true;status.textContent='正在打开档案…'
  try{
-  const res=await fetch('./archive.bin',{cache:'no-store'})
+  const res=await fetch('./archive.bin?v=93',{cache:'no-store'})
   if(!res.ok)throw Error('network')
   const bytes=new Uint8Array(await res.arrayBuffer())
-  const aes=await crypto.subtle.importKey('raw',Uint8Array.from(atob(key),s=>s.charCodeAt(0)),'AES-GCM',false,['decrypt'])
-  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12)},aes,bytes.slice(12))
+  const credentials=new TextEncoder().encode(JSON.stringify([form.account.value.trim(),form.password.value]))
+  const material=await crypto.subtle.importKey('raw',credentials,'PBKDF2',false,['deriveKey'])
+  const aes=await crypto.subtle.deriveKey({name:'PBKDF2',salt:bytes.slice(0,16),iterations:600000,hash:'SHA-256'},material,{name:'AES-GCM',length:256},false,['decrypt'])
+  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(16,28)},aes,bytes.slice(28))
   const stream=new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'))
   const doc=new DOMParser().parseFromString(await new Response(stream).text(),'text/html')
   const app=doc.querySelector('script[type=module]'),data=doc.getElementById('archive-snapshot')
   if(!app||!data)throw Error('format')
-  try{localStorage.setItem(slot,key)}catch{}
+  form.reset()
   cancelAnimationFrame(frame)
   document.title=doc.title
   document.getElementById('gate').replaceWith(doc.querySelector('style'))
@@ -90,7 +85,7 @@ form.onsubmit=async e=>{
   document.body.replaceChildren(doc.getElementById('root'),data,script)
  }catch(err){
   button.disabled=false
-  status.textContent=!window.DecompressionStream?'请更新浏览器后再试':err.message==='network'?'下载失败，请稍后重试':'打开失败，请检查授权文件或刷新重试'
+  status.textContent=!window.DecompressionStream?'请更新浏览器后再试':err.name==='OperationError'?'账号或密码错误，请重新输入':'打开失败，请刷新重试'
  }
 }
 })()
