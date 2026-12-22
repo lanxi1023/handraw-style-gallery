@@ -30,6 +30,7 @@ jobs:
           cp dark/index.html site/dark/index.html
           cp -R assets site/assets
           cp -R studio site/studio
+          cp -R baiguanzhi site/baiguanzhi
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
       - name: Upload Pages artifact

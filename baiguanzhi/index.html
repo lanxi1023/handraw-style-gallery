@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data: 'self'; font-src data:; base-uri 'none'; form-action 'none'">
+<title>登录 · 萍乡百官志</title>
+<style id="gate">
+*{box-sizing:border-box}body{margin:0;background:#070913;color:#f2f4ff;font:15px 'Segoe UI','Microsoft YaHei',sans-serif;color-scheme:dark}
+main{display:grid;min-height:100svh;place-items:center;padding:32px 18px;background:radial-gradient(ellipse at 23% 52%,#1e1b51,transparent 58%),radial-gradient(ellipse at top right,#121e39,transparent 48%)}
+section{width:min(1010px,100%);display:grid;grid-template-columns:1.25fr 1fr;background:#0e1220;border:1px solid #ffffff20;border-radius:26px;overflow:hidden;box-shadow:0 40px 95px #0204107a}
+aside{position:relative;isolation:isolate;background:radial-gradient(circle at 50% 50%,#282963,#101437 54%,#0c1023);padding:40px;display:flex;flex-direction:column;justify-content:space-between}
+aside:before{content:"";position:absolute;inset:0;background:linear-gradient(#addfff09 1px,transparent 1px),linear-gradient(90deg,#addfff09 1px,transparent 1px);background-size:44px 44px;z-index:-2}
+canvas{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+b{display:flex;align-items:center;gap:14px;font-size:22px;letter-spacing:2px}
+i{width:22px;height:26px;transform:skew(-28deg);background:linear-gradient(150deg,#60e8ff,#7a59ff);border-radius:4px;box-shadow:7px 5px #7657ee}
+small{font:11px monospace;color:#acc4f7;letter-spacing:2px}
+form{padding:64px clamp(28px,4vw,58px);min-width:0}
+h1{font-size:28px;margin:14px 0 34px}label{display:block;color:#c3cadf;font-size:14px}
+input,button{width:100%;font:inherit;border:1px solid #303851;border-radius:10px;background:#080d1a;color:white;padding:14px 16px;margin:9px 0 20px;outline-offset:3px;outline-color:#897aff}
+button{background:linear-gradient(105deg,#6751e6,#5264ef);border-color:#877cff;cursor:pointer;font-weight:600;margin-bottom:8px;box-shadow:0 8px 28px #532bda36}
+button:hover{filter:brightness(1.16)}p{margin:8px 0;color:#a5b2cf;line-height:1.6;font-size:13px;min-height:22px}
+details{font-size:13px;color:#a8b0da;cursor:pointer;margin-top:10px}
+@media(max-width:730px){section{grid-template-columns:1fr;max-width:440px}aside{padding:22px;height:156px;justify-content:start}aside small{display:none}form{padding:28px}h1{font-size:23px;margin:8px 0 22px}b{font-size:18px}canvas{left:20%}}
+</style></head>
+<body><main><section><aside><b><i></i>萍乡百官志</b><canvas aria-hidden="true"></canvas><small>PINGXIANG OFFICIALS ARCHIVE</small></aside>
+<form><small>PRIVATE ACCESS</small><h1>登录工作台</h1>
+<label>账号<input name="account" autocomplete="username" required placeholder="输入账号" autocapitalize="off"></label>
+<label>密码<input name="password" type="password" autocomplete="current-password" required placeholder="输入密码"></label>
+<button>登　录　 →</button><p role="status" aria-live="polite"></p>
+<details><summary>首次使用此设备</summary><p>打开专用快捷方式，或选择本机保存的授权文件。文件仅在浏览器内读取。请勿在公用设备上使用。</p><input type="file" aria-label="选择授权文件" accept=".txt"></details></form></section></main>
+<script>
+(()=>{
+const param=new URLSearchParams(location.hash.slice(1))
+let key=param.get('device')
+if(key)history.replaceState(null,'',location.pathname)
+const form=document.querySelector('form'), status=form.querySelector('p'),file=form.querySelector('[type=file]')
+const slot='px.access.v1'
+try{key=key||localStorage.getItem(slot)}catch{}
+file.onchange=async()=>{if(file.files[0]){key=(await file.files[0].text()).trim();status.textContent='已选择文件，请登录。'}}
+const c=document.querySelector('canvas'),ctx=c.getContext('2d')
+let frame=0,last=-100
+function draw(t){
+ if(!matchMedia('(prefers-reduced-motion:reduce)').matches)frame=requestAnimationFrame(draw)
+ if(t-last<33)return
+ last=t
+ const w=c.clientWidth*2,h=c.clientHeight*2
+ if(w!==c.width||h!==c.height){c.width=w;c.height=h}
+ ctx.clearRect(0,0,w,h);ctx.setTransform(1,0,0,1,0,0)
+ const r=Math.min(w*.33,h*.32),a=t*.00014
+ ctx.globalCompositeOperation='lighter'
+ for(let j=0;j<53;j++){
+  const u=(j/52-.5)*Math.PI
+  ctx.fillStyle=j<27?'#8672ff':'#51cafa'
+  for(let i=0;i<118;i++){
+   const v=i*.05325+a, z=Math.cos(u)*Math.sin(v), x=Math.cos(u)*Math.cos(v),y=Math.sin(u)
+   const d=1+.052*Math.cos(6*v+u*5-a*8)*Math.cos(u)
+   ctx.globalAlpha=.44+.35*z
+   ctx.fillRect(w/2+r*(x+.32*y)*d,h/2+r*(y*.86-.29*x+.39*z)*d,2.7+z,2.7+z)
+  }
+ }
+ for(let i=0;i<850;i++){
+  const v=i*2.39+a*2,x=Math.cos(v)*(1.3+.18*Math.sin(i)),y=.21*Math.sin(v)-.33*x
+  ctx.globalAlpha=.45+.35*Math.sin(v);ctx.fillStyle=i%3?'#aa8aff':'#6eddff'
+  ctx.fillRect(w/2+r*x,h/2+r*y,3,3)
+ }
+}
+draw(0)
+form.onsubmit=async e=>{
+ e.preventDefault()
+ if(form.account.value.trim()!=='01'||form.password.value!=='01'){status.textContent='账号或密码错误';return}
+ if(!key){form.querySelector('details').open=true;status.textContent='此设备尚未启用，请选择授权文件。';return}
+ const button=form.querySelector('button')
+ button.disabled=true;status.textContent='正在打开档案…'
+ try{
+  const res=await fetch('./archive.bin',{cache:'no-store'})
+  if(!res.ok)throw Error('network')
+  const bytes=new Uint8Array(await res.arrayBuffer())
+  const aes=await crypto.subtle.importKey('raw',Uint8Array.from(atob(key),s=>s.charCodeAt(0)),'AES-GCM',false,['decrypt'])
+  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12)},aes,bytes.slice(12))
+  const stream=new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'))
+  const doc=new DOMParser().parseFromString(await new Response(stream).text(),'text/html')
+  const app=doc.querySelector('script[type=module]'),data=doc.getElementById('archive-snapshot')
+  if(!app||!data)throw Error('format')
+  try{localStorage.setItem(slot,key)}catch{}
+  cancelAnimationFrame(frame)
+  document.title=doc.title
+  document.getElementById('gate').replaceWith(doc.querySelector('style'))
+  const script=document.createElement('script')
+  script.type='module';script.textContent=app.textContent
+  document.body.replaceChildren(doc.getElementById('root'),data,script)
+ }catch(err){
+  button.disabled=false
+  status.textContent=!window.DecompressionStream?'请更新浏览器后再试':err.message==='network'?'下载失败，请稍后重试':'打开失败，请检查授权文件或刷新重试'
+ }
+}
+})()
+</script></body></html>
