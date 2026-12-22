@@ -20,18 +20,12 @@ input,button{width:100%;font:inherit;border:1px solid #303851;border-radius:10px
 button{background:linear-gradient(105deg,#6751e6,#5264ef);border-color:#877cff;cursor:pointer;font-weight:600;margin-bottom:8px;box-shadow:0 8px 28px #532bda36}
 button:hover{filter:brightness(1.16)}p{margin:8px 0;color:#a5b2cf;line-height:1.6;font-size:13px;min-height:22px}
 @media(max-width:730px){section{grid-template-columns:1fr;max-width:440px}aside{padding:22px;height:156px;justify-content:start}aside small{display:none}form{padding:28px}h1{font-size:23px;margin:8px 0 22px}b{font-size:18px}canvas{left:20%}}
-main{background:#0b1119}section{border-radius:12px;box-shadow:none;background:#101923}
-aside{background:#0c1624}aside:before{display:none}small{font:14px "Microsoft YaHei",sans-serif;letter-spacing:0;color:#aabed5}
-input,button{border-radius:6px;outline-color:#83c7ff}
-button{box-shadow:none;background:#87cbff;border:0;color:#081a2b}
-i{background:#83c7ff;box-shadow:6px 4px #36618d}
-@media(max-width:730px){aside small{display:none}}
 </style></head>
-<body><main><section><aside><b><i></i>萍乡百官志</b><canvas aria-hidden="true"></canvas><small>人物履历　/　历届班子　/　共事网络</small></aside>
-<form><h1>登录工作台</h1>
+<body><main><section><aside><b><i></i>萍乡百官志</b><canvas aria-hidden="true"></canvas><small>PINGXIANG OFFICIALS ARCHIVE</small></aside>
+<form><small>PRIVATE ACCESS</small><h1>登录工作台</h1>
 <label>账号<input name="account" autocomplete="username" required placeholder="输入账号" autocapitalize="off"></label>
 <label>密码<input name="password" type="password" autocomplete="current-password" required placeholder="输入密码"></label>
-<button>登录</button><p role="status" aria-live="polite"></p>
+<button>登　录　 →</button><p role="status" aria-live="polite"></p>
 </form></section></main>
 <script>
 (()=>{
@@ -41,7 +35,7 @@ const form=document.querySelector('form'),status=form.querySelector('p')
 const c=document.querySelector('canvas'),ctx=c.getContext('2d')
 let frame=0,last=-100
 function draw(t){
- if(t<4000&&!matchMedia('(prefers-reduced-motion:reduce)').matches)frame=requestAnimationFrame(draw)
+ if(!matchMedia('(prefers-reduced-motion:reduce)').matches)frame=requestAnimationFrame(draw)
  if(t-last<33)return
  last=t
  const w=c.clientWidth*2,h=c.clientHeight*2
@@ -51,7 +45,7 @@ function draw(t){
  ctx.globalCompositeOperation='lighter'
  for(let j=0;j<53;j++){
   const u=(j/52-.5)*Math.PI
-  ctx.fillStyle=j<27?'#648cce':'#51cafa'
+  ctx.fillStyle=j<27?'#8672ff':'#51cafa'
   for(let i=0;i<118;i++){
    const v=i*.05325+a, z=Math.cos(u)*Math.sin(v), x=Math.cos(u)*Math.cos(v),y=Math.sin(u)
    const d=1+.052*Math.cos(6*v+u*5-a*8)*Math.cos(u)
@@ -61,7 +55,7 @@ function draw(t){
  }
  for(let i=0;i<850;i++){
   const v=i*2.39+a*2,x=Math.cos(v)*(1.3+.18*Math.sin(i)),y=.21*Math.sin(v)-.33*x
-  ctx.globalAlpha=.45+.35*Math.sin(v);ctx.fillStyle=i%3?'#8eafff':'#6eddff'
+  ctx.globalAlpha=.45+.35*Math.sin(v);ctx.fillStyle=i%3?'#aa8aff':'#6eddff'
   ctx.fillRect(w/2+r*x,h/2+r*y,3,3)
  }
 }
@@ -71,7 +65,7 @@ form.onsubmit=async e=>{
  const button=form.querySelector('button')
  button.disabled=true;status.textContent='正在打开档案…'
  try{
-  const res=await fetch('./archive.bin?v=96',{cache:'no-store'})
+  const res=await fetch('./archive.bin?v=94',{cache:'no-store'})
   if(!res.ok)throw Error('network')
   const bytes=new Uint8Array(await res.arrayBuffer())
   const credentials=new TextEncoder().encode(JSON.stringify([form.account.value.trim(),form.password.value]))
