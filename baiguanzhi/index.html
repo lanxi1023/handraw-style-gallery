@@ -65,7 +65,7 @@ form.onsubmit=async e=>{
  const button=form.querySelector('button')
  button.disabled=true;status.textContent='正在打开档案…'
  try{
-  const res=await fetch('./archive.bin?v=94',{cache:'no-store'})
+  const res=await fetch('./archive.bin?v=138',{cache:'no-store'})
   if(!res.ok)throw Error('network')
   const bytes=new Uint8Array(await res.arrayBuffer())
   const credentials=new TextEncoder().encode(JSON.stringify([form.account.value.trim(),form.password.value]))
