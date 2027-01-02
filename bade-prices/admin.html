@@ -10,6 +10,20 @@
   <title>管理后台 | 巴德船长·价格牌工作台</title>
   <link rel="icon" href="./brand.png">
   <link rel="stylesheet" href="./style.css">
+  <style>
+.gate{padding-top:clamp(16px,6vh,64px)}
+.gate .sign-in{padding:27px clamp(21px,6vw,44px) 24px}
+.sign-in img{width:min(240px,85%);margin:0 auto 14px}
+.sign-in p{margin:7px auto 18px;color:var(--text)}
+.sign-in form{text-align:left;display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.sign-in label{font-size:15px;font-weight:600}
+.sign-in input{font-size:17px;min-height:49px;background:#fffefa;border:1px solid #dfd5c6;padding:10px 14px;border-radius:11px;margin-bottom:7px;width:100%}
+.sign-in input::placeholder{font-size:14px;color:#918477}
+.sign-in #go{font-size:16px;width:100%;margin:5px 0;min-height:49px}
+.sign-in #info{color:#9d351c;background:#fff1e9;padding:9px 12px;border-radius:8px}
+.sign-in .muted{margin:10px 0 0;color:var(--muted);font-size:13px}
+@media(max-width:520px){.sign-in img{width:180px}.sign-in h1{font-size:24px}.sign-in p{font-size:13px}}
+</style>
   <script type="module" src="./entry.js"></script>
 </head>
 <body class="admin">

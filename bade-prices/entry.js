@@ -1,44 +1,54 @@
-import {brand, $, esc, icon} from "./common.js"
-import {configure,complete,signIn,signOut} from "./auth.js"
+import {brand,$} from "./common.js"
+import {configure,signIn,signOut,forget} from "./auth.js"
 
-const used=new URLSearchParams(location.search)
-const code=used.get("code")
-const refused=used.has("error")||location.hash.includes("error=")||location.hash.includes("access_token=")
-if(location.search||refused)history.replaceState({}, "", location.pathname)
-
-function screen(title,text,button,action){
-  $("#top").innerHTML=`<div class="order-wrap topbar">${brand}<strong class="badge amber">管理后台</strong></div>`
-  $("#main").className="gate order-wrap"
-  $("#main").innerHTML=`<section class="card"><img src="./bakery.svg" alt=""><h1>${esc(title)}</h1>
-  <p>${esc(text)}</p><button id="go" class="primary">${esc(button)} ${icon("arrow")}</button>
-  <p class="muted" id="info" role="status"></p></section>`
-  $("#go").onclick=async e=>{
-    e.target.closest("button").disabled=true
-    try{await action()}catch{
-      $("#info").textContent="登录未完成，请在独立浏览器中允许会话存储后重试。"
-      $("#go").disabled=false
-    }
-  }
-}
+// Retire any stale callback parameters. Do not exchange codes on this page.
+if(location.search||location.hash)history.replaceState({},"",location.pathname)
+const main=$("#main")
 async function start(){
-  let configured=false
-  try{
-    configured=await configure()
-    if(!configured)return screen("等待连接共享数据库","站点尚未填写 Supabase 公开配置。当前不会发送报单，也不会读取本机数据。","重新检查",()=>location.reload())
-    if(refused)throw new Error("授权未完成，请重试。")
-    if(!code)return screen("管理员登录","这里仅供总部查看报单和维护资料。请使用已绑定管理权限的 GitHub 账号。","使用 GitHub 登录",signIn)
-    await complete(code)
-    await import("./admin.js")
-  }catch(e){
-    if(e.status===403)return screen("没有管理权限","该账号没有已启用的管理员身份。门店报单请使用门店专用链接。","退出并返回",signOut)
-    screen(configured?"登录未完成":"站点配置未就绪", e instanceof SyntaxError||e instanceof TypeError?"请检查配置文件、网络和浏览器后重试。":e.message,"返回入口",()=>location.reload())
+  $("#top").innerHTML='<div class="order-wrap topbar">'+brand+'<strong class="badge amber">管理后台</strong></div>'
+  main.className="gate order-wrap"
+  let ready=false
+  try{ready=await configure()}catch{/* configuration is required */}
+  if(!ready){
+    main.innerHTML='<section class="card"><h1>后台尚未就绪</h1><p>请核对站点配置后重新打开本页。</p></section>'
+    return
+  }
+  main.innerHTML='<section class="card sign-in">'+
+    '<form aria-label="管理员登录" id="login" method="post" autocomplete="off">'+
+      '<label for="account">账号</label>'+
+      '<input id="account" type="text" inputmode="numeric" pattern="[0-9]{2}" autocomplete="off" maxlength="2" required placeholder="请输入两位数字账号" spellcheck="false">'+
+      '<label for="pin">密码</label>'+
+      '<input id="pin" type="password" inputmode="numeric" pattern="[0-9]{2}" autocomplete="off" maxlength="2" required placeholder="请输入两位数字密码">'+
+      '<span id="info" role="status" aria-live="polite" hidden></span>'+
+      '<button id="go" type="submit" class="primary">登录</button>'+
+    '</form></section>'
+  $("#login").onsubmit=async event=>{
+    event.preventDefault()
+    const go=$("#go"),info=$("#info"),pin=$("#pin")
+    if(go.disabled)return
+    go.disabled=true
+    info.hidden=true
+    try{
+      const pending=signIn($("#account").value,pin.value)
+      pin.value=""
+      await pending
+    }catch(e){
+      info.textContent=e.status===429?"请求频繁，请稍后再试。":
+        [400,401,403].includes(e.status)?"账号或密码有误，或没有管理权限。":"登录服务暂不可用，请稍后再试。"
+      info.hidden=false
+      go.disabled=false
+      pin.focus()
+      return
+    }
+    try{await import("./admin.js")}catch{await signOut()}
   }
 }
-document.addEventListener("click",async e=>{
-  const button=e.target.closest("#logout")
-  if(!button)return
+document.addEventListener("click",async event=>{
+  const button=event.target.closest("#logout")
+  if(!button||button.disabled)return
   button.disabled=true
-  try{await signOut()}catch{/* local session is cleared even if the server is unavailable */}
+  await signOut()
 })
+window.addEventListener("pagehide",()=>{forget();document.body.replaceChildren()})
 window.addEventListener("pageshow",e=>{if(e.persisted)location.reload()})
 start()

@@ -28,7 +28,7 @@ export function report(orders){
   return res
 }
 
-export async function readOrders(filter,call=rpc){
+async function pages(filter,call){
   const orders=[]
   let before,latest
   do{
@@ -44,7 +44,57 @@ export async function readOrders(filter,call=rpc){
       throw new Error("分页信息不完整，请重新加载。")
     before=result.next
   }while(before!=null)
-  return {orders,date:filter.date,latest}
+  return {orders,latest}
+}
+
+// The existing hosted RPC accepts a calendar day and an ID cursor. Its timestamps
+// are already formatted in Beijing time. Don't send local-only start/end fields.
+export async function readOrders(filter,call=rpc){
+  const {start="",end="",...rest}=filter
+  if(start&&end&&start>end)throw new Error("请检查起止日期。")
+  const days=start&&end?(Date.parse(end)-Date.parse(start))/86400000+1:0
+  const results=[]
+  if(days>=1&&days<=14){
+    for(let i=0;i<days;i+=3){
+      const tasks=Array.from({length:Math.min(3,days-i)},(_,j)=>{
+        const date=new Date(Date.parse(start)+(i+j)*86400000).toISOString().slice(0,10)
+        return pages({...rest,date},call)
+      })
+      results.push(...await Promise.all(tasks))
+    }
+  }else results.push(await pages(rest,call))
+  const orders=[],seen=new Set()
+  for(const result of results)for(const o of result.orders){
+    if(!/^\d{4}-\d{2}-\d{2} /.test(o.created)||seen.has(o.id))
+      throw new Error("订单数据异常，请刷新后再汇总。")
+    const day=o.created.slice(0,10)
+    if(start&&day<start||end&&day>end)continue
+    seen.add(o.id)
+    orders.push(o)
+  }
+  orders.sort((a,b)=>b.created.localeCompare(a.created)||b.id-a.id)
+  return {orders,start,end,latest:results[0]?.latest}
+}
+
+// Each operation is checked (including its original version) and audited by
+// the existing hosted admin RPC. Stop on the first uncertain result, never retry blindly.
+export async function advanceOrders(rows,stage,progress){
+  const stages=["待处理","已出图","已装袋","已配送"]
+  const rank=stages.indexOf(stage)
+  if(rank<1||!rows.length||new Set(rows.map(o=>o.id)).size!==rows.length||
+     rows.some(o=>!stages.slice(0,rank).includes(o.stage)))throw new Error("请重新选择订单。")
+  let updated=0
+  for(const {id,version} of rows){
+    progress?.(updated,rows.length)
+    try{
+      const result=await rpc("stage",{id,version,stage})
+      if(result?.ok!==true)throw new Error()
+      updated++
+    }catch(error){
+      throw Object.assign(new Error("批量处理暂停"),{updated,status:error.status})
+    }
+  }
+  return {updated}
 }
 
 function csvRows(text){
@@ -103,8 +153,8 @@ export function preview(csv,products){
 
 export async function api(route,params={},body){
   if(route==="daily"||route==="history"){
-    if(route==="daily"&&!/^\d{4}-\d{2}-\d{2}$/.test(params.date||""))
-      throw new Error("未能确认汇总日期，请检查数据库返回的北京时间。")
+    if((route==="daily"&&(!params.start||!params.end))||(params.start&&params.end&&params.start>params.end))
+      throw new Error("请检查起止日期。")
     const result=await readOrders(params)
     if(route==="daily")result.report=report(result.orders)
     return result

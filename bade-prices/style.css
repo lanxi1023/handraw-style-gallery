@@ -370,3 +370,83 @@ dialog header {position:sticky;top:0;display:flex;align-items:center;justify-con
 .source-note {font-size:13px;color:#774329;margin:14px 0 0;line-height:1.65}
 .mobile .who input#author::placeholder {font-size:14px}
 .mobile .success .muted {font-size:13px}
+
+/* 总部批次处理 */
+.dashboard-head {gap:14px}
+.dashboard-head h1 {white-space:nowrap}
+.date-pair,.date-pair label,.date-presets,.selection-bar,.shop-pick {display:flex;align-items:center}
+.date-pair {background:var(--paper);border:1px solid var(--line);border-radius:10px;gap:7px;min-height:40px}
+.date-pair label {gap:5px;white-space:nowrap;color:var(--muted);font-size:13px}
+.date-pair input[type=date] {padding:4px 2px;border:0;min-height:34px;width:126px;color:var(--ink);font-size:14px;font-weight:550;background:transparent}
+.date-pair input::-webkit-calendar-picker-indicator {cursor:pointer;opacity:.64}
+.date-pair .icon {width:29px}
+.date-presets {gap:3px}
+.date-presets button {font-size:13px;border-radius:8px;min-height:35px;padding:0 9px;color:var(--text);border-color:transparent;background:none}
+.date-presets button:hover {background:var(--paper)}
+.date-presets button[aria-pressed=true],.batch-action {background:#fff7f1;color:var(--dark);border-color:var(--blush)}
+.batch-action:hover:not(:disabled) {background:var(--tint);border-color:#d48b74}
+.summary .rowname small .badge {margin-top:3px}
+.selection-bar {border-top:1px solid var(--fine);padding:10px 20px;gap:14px;flex-wrap:wrap}
+.selection-bar label {min-height:33px}
+.selection-bar button {margin-left:auto}
+.history .select-cell {width:50px;text-align:center;vertical-align:middle;padding-right:6px}
+.history td.select-cell {cursor:default}
+.select-cell input {vertical-align:middle;cursor:pointer}
+.select-cell input:disabled {cursor:default}
+.history tr:has(input:checked) {background:#fff5eb}
+.history td:nth-child(3) {white-space:normal}
+.history td:nth-child(4) {white-space:nowrap}
+.detail-line .line-status {flex:none;display:grid;justify-items:end;gap:4px}
+.batch-pick {padding:0 24px 8px}
+.batch-note {color:var(--muted);padding:16px 0 12px;font-size:13px}
+.pick-all {padding:10px 0 13px;border-bottom:1px solid var(--line);color:var(--dark);font-weight:600}
+.shop-pick {gap:12px;min-height:64px;padding:11px 0;border-bottom:1px solid var(--fine);overflow-wrap:anywhere}
+.shop-pick:last-child {border-bottom:none}
+.shop-pick:hover {background:var(--wash)}
+.shop-pick span:last-child,.pick-all>span:last-child {white-space:nowrap;font-size:13px}
+.shop-pick small {margin-top:3px}
+.bulk-form {padding-top:15px;gap:10px;box-shadow:0 -4px 10px #6a4a1906}
+#affected {font-weight:600;color:var(--dark);font-size:13px}
+.status-options {display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.status-options button {padding:0 5px;min-height:40px}
+.status-options [aria-pressed=true] {color:var(--dark);border-color:var(--brick);background:var(--tint)}
+.status-options [aria-pressed=true]::before {content:"✓";font-weight:bold}
+.bulk-form .primary {min-height:43px}
+.bulk-form small {font-size:13px}
+@media(max-width:1110px){
+  .dashboard-head .day-control {order:3;width:100%;flex-wrap:wrap}
+}
+@media(max-width:760px){
+  .day-control {gap:6px}
+  .date-pair {flex:1;justify-content:space-between;gap:4px}
+  .date-pair label {flex:1;justify-content:center}
+  .date-presets button {padding:0 7px}
+  .batch-pick {padding-inline:18px}
+}
+@media(max-width:660px){
+  .dashboard-head h1 {font-size:21px}
+  .dashboard-head {gap:9px}
+  .day-control .date-pair {flex-basis:100%;padding:0 3px}
+  .date-pair label {position:relative;display:grid;justify-content:start;flex:1;gap:0;min-width:0;padding:6px 0 3px}
+  .date-pair label>span {padding-left:3px;font-size:12px}
+  .date-pair .icon {width:26px;height:50px}
+  .date-pair input[type=date] {min-height:29px;max-width:100%;font-size:13px;width:121px}
+  .day-control .date-presets {width:100%;gap:6px}
+  .date-presets button {flex:1;min-height:36px}
+  .dashboard-head .actions button {padding:0 8px}
+  .dashboard-head .actions button:not(#refresh) .ico {display:none}
+  .selection-bar {gap:6px;padding:10px 13px;font-size:13px}
+  .selection-bar .muted {order:3;width:100%}
+  .filters label:has(input[type=date]) {flex:1 0 100%}
+  .filters label input[type=date] {flex:1;max-width:none}
+  .filters select {max-width:100%;flex:1;min-width:110px}
+  .batch-note {font-size:12px}
+  .shop-pick {gap:10px}
+  .history .select-cell {padding-left:14px}
+}
+@media(max-width:375px){
+  .dashboard-head h1 {font-size:18px}
+  .date-pair .icon {width:19px}
+  .date-pair input[type=date] {font-size:12px;width:109px}
+  .bulk-form {padding-inline:13px}
+}

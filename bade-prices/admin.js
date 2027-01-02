@@ -1,12 +1,12 @@
 import {workbook} from "./excel.js"
-import {api} from "./business.js"
+import {api,advanceOrders} from "./business.js"
 import {user} from "./auth.js"
-import {$,esc,price,fmtDate,icon,brand,pastry,choice,empty,toast,openPanel,closePanel} from "./common.js"
+import {$,esc,price,icon,brand,pastry,choice,empty,toast,openPanel,closePanel} from "./common.js"
 
 const routes = { daily:["grid","报单看板"], history:["orders","订单记录"], products:["box","产品管理"], shops:["store","门店管理"] }
 const main = $("#main")
-const resetFilters = () => ({date:"",store:"",stage:"",q:""})
-let filters=resetFilters(), date="", page, catalog, data, sequence=0
+const resetFilters = () => ({start:"",end:"",store:"",stage:"",q:""})
+let filters=resetFilters(), period=null, page, catalog, data, sequence=0
 let tab="products", pending=false, ascending=false, query="", managementQuery="", enabled=""
 const nav=()=>Object.hasOwn(routes,location.hash.slice(1)) ? location.hash.slice(1) : "daily"
 const match=(text,...fields)=>fields.join(" ").toLowerCase().includes(text.trim().toLowerCase())
@@ -17,6 +17,32 @@ const label=(p,sub)=>`<span class="product">${pastry(p)}<span><b>${esc(p.name)}<
 const search=(id,placeholder,value)=>`<label class="search">${icon("search",17)}<input type="search" id="${id}" placeholder="${placeholder}" aria-label="${placeholder}" maxlength="80" value="${esc(value)}"></label>`
 const exportBtn=(text="导出 Excel")=>`<button class="primary" id="export" ${data.orders.some(o=>o.stage!=="已作废")?"":"disabled"}>${icon("export")}${text}</button>`
 const activeOrders=()=>data.orders.filter(o=>o.stage!=="已作废")
+const targets=["已出图","已装袋","已配送"]
+const eligible=o=>["待处理","已出图","已装袋"].includes(o.stage)
+const rangeLabel=({start,end})=>start===end?(start||"全部日期"):!start?"截至"+end:!end?start+"起":start+" 至 "+end
+function shift(date,n){
+  const dt=new Date(date+"T00:00:00Z")
+  dt.setUTCDate(dt.getUTCDate()+n)
+  const result=dt.toISOString().slice(0,10)
+  return /^[0-9]{4}-/.test(result)&&!result.startsWith("0000")?result:null
+}
+function changeDates(start,end){
+  period={start,end}
+  query=""
+  load()
+}
+function dates(){
+  const field=(key,name)=>`<label><span>${name}</span><input type="date" id="${key}" name="${key}"
+    aria-label="${name}日期" value="${period[key]}" required min="0001-01-01" max="9999-12-31"></label>`
+  return `<div class="day-control flex">
+    <div class="date-pair">
+      <button class="icon" data-offset="-1" aria-label="上一时段">${icon("left",16)}</button>
+      ${field("start","开始")}<span class="muted">至</span>${field("end","结束")}
+      <button class="icon" data-offset="1" aria-label="下一时段">${icon("right",16)}</button>
+    </div>
+    <div class="date-presets">${[1,3,7].map(n=>`<button data-days="${n}" aria-pressed="${period.end===catalog.today&&period.start===shift(catalog.today,1-n)}">${n===1?"今天":"近"+n+"天"}</button>`).join("")}</div>
+  </div>`
+}
 function shell(){
   $("#top").innerHTML=`<div class="wrap topbar">
     ${brand}
@@ -37,12 +63,12 @@ async function load(refresh=false){
   try{
     const cat = await api("catalog")
     if(id!==sequence)return
-    const result=page==="daily"?await api("daily",{date:date||cat.today}):page==="history"?await api("history",filters):null
+    const result=page==="daily"?await api("daily",period||{start:cat.today,end:cat.today}):page==="history"?await api("history",filters):null
     if(id!==sequence)return
     catalog=cat
     data=result
     if(page==="daily"){
-      date=data.date
+      period={start:data.start,end:data.end}
       dashboard()
     }else if(page==="history") historyView()
     else management()
@@ -50,7 +76,6 @@ async function load(refresh=false){
     if(refresh)toast("数据已刷新")
   }catch(error){
     if(id===sequence){
-      console.error(error)
       main.innerHTML=empty("读取失败",error.message,'<button id="refresh">重新加载</button>')
     }
   }finally{if(id===sequence)main.removeAttribute("aria-busy")}
@@ -59,19 +84,13 @@ function dashboard(){
   const r=data.report
   const open=catalog.shops.filter(s=>s.active||r.shops.some(x=>x.id===s.id))
   const metric=(sym,title,number,unit,cls="")=>`<div class="metric ${cls}"><div>${icon(sym,18)}${title}</div><strong>${number}</strong>${unit}</div>`
-  main.innerHTML=`<div class="headline">
-    <h1>每日汇总</h1>
-    <div class="day-control flex">
-      <div class="picker">
-        <button class="icon" data-offset="-1" aria-label="前一天">${icon("left")}</button>
-        <label>${icon("date",17)}${fmtDate(date)}<input type="date" id="date" aria-label="汇总日期" value="${date}"></label>
-        <button class="icon" data-offset="1" aria-label="后一天">${icon("right")}</button>
-      </div>
-      <button id="today" class="link">今天</button>
-    </div>
-    <div class="flex actions"><button id="refresh" aria-label="刷新">${icon("reload")}<span>刷新</span></button>${exportBtn("导出当日 Excel")}</div>
+  main.innerHTML=`<div class="headline dashboard-head">
+    <h1>报单汇总</h1>
+    ${dates()}
+    <div class="flex actions"><button id="refresh" aria-label="刷新">${icon("reload")}</button>
+    <button id="batch" class="batch-action" ${data.orders.some(eligible)?"":"disabled"}>${icon("orders",17)}批量处理</button>${exportBtn()}</div>
   </div>
-  <section class="card banner" aria-label="当日概览">
+  <section class="card banner" aria-label="所选日期汇总">
     <div class="numbers">
       ${metric("tag","价格牌总数",r.qty,"张","total")}
       ${metric("h","横版",r.h,"张","horizontal")}
@@ -95,7 +114,18 @@ function dashboard(){
     </section>
     <aside class="card" id="progress"></aside>
   </div>`
-  $("#date").onchange=e=>{if(e.target.value){date=e.target.value;load()}}
+  for(const input of [$("#start"),$("#end")]){
+    input.onchange=()=>{
+      let start=$("#start").value,end=$("#end").value
+      if(!start||!end||!input.validity.valid){input.value=period[input.id];return}
+      if(start>end){
+        if(input.id==="start")end=start
+        else start=end
+        toast("已同步调整为单日，可再选另一端日期。")
+      }
+      changeDates(start,end)
+    }
+  }
   $("#find").oninput=e=>{query=e.target.value; summary()}
   summary()
   const missing=open.filter(s=>!r.shops.some(x=>x.id===s.id))
@@ -109,17 +139,20 @@ function dashboard(){
     <div class="shoplist">${(pending?missing:r.shops).map(s=>pending?
       `<div class="storeline">${icon("time",16)}<span>${esc(s.name)}</span><small>未报单</small></div>`:
       `<button class="storeline" data-shop="${s.id}"><i class="check">${icon("ok",12)}</i><span>${esc(s.name)}</span><b>${s.qty} 张</b>${icon("right",15)}</button>`).join("") ||
-      `<p class="tip">${pending?"没有待报门店":"当日还没有有效订单"}</p>`}</div>
-    <button class="link all-orders" id="day-orders">查看当日订单 ${icon("arrow",16)}</button>`
+      `<p class="tip">${pending?"没有待报门店":"所选日期没有有效订单"}</p>`}</div>
+    <button class="link all-orders" id="day-orders">查看这段时间的订单 ${icon("arrow",16)}</button>`
 }
 function summary(){
   const products=tab==="products", r=data.report
   const list=r[tab].filter(p=>match(query,p.name,p.sku,p.spec))
+  const available=batchScope()
+  $("#batch").disabled=!available.length
+  $("#batch").title=query&&products?"请先清空产品搜索，或到订单记录勾选整单":available.length?"按门店批量更新订单":"暂无可处理的订单"
   if(ascending)list.reverse()
   if(!list.length){
     const setup=!catalog.products.some(p=>p.active)
-    const action=setup?'<a href="#products" class="btn">维护产品</a>':data.latest&&data.latest!==date?`<button id="latest">查看最近报单日 · ${data.latest}</button>`:""
-    $("#results").innerHTML=query?empty("没有匹配的记录","请换一个关键词。"):empty("当日暂无有效订单",setup?"先添加或导入产品，再打开门店报单。":"门店提交后，汇总会在这里显示。",action)
+    const action=setup?'<a href="#products" class="btn">维护产品</a>':data.latest?`<button id="latest">查看最近报单日 · ${data.latest}</button>`:""
+    $("#results").innerHTML=query?empty("没有匹配的记录","请换一个关键词。"):empty("所选日期暂无有效订单",setup?"先添加或导入产品，再打开门店报单。":"门店提交后，汇总会在这里显示。",action)
     return
   }
   const total=k=>list.reduce((a,p)=>a+p[k],0)
@@ -128,22 +161,132 @@ function summary(){
     <th>${icon("h",16)}横版</th><th>${icon("v",16)}竖版</th>
     <th aria-sort="${ascending?"ascending":"descending"}"><button class="link" id="sort">合计${icon("sort",15)}</button></th><th></th></tr></thead>
     <tbody>${list.map(p=>`<tr ${products?`data-sku="${esc(p.sku)}"`:`data-shop="${p.id}"`}>
-      <td><button class="rowname">${products?label(p,[p.spec,p.variants>1?"多版本":""].filter(Boolean).join(" · ")):esc(p.name)}</button></td>
+      <td><button class="rowname">${products?label(p,[p.spec,p.variants>1?"多版本":""].filter(Boolean).join(" · ")):"<span>"+esc(p.name)+shopStatus(p.id)+"</span>"}</button></td>
       <td class="secondary">${products?esc(p.sku):p.orders}</td><td class="secondary">${products?p.shops:p.skus}</td>
       <td>${p.h}</td><td>${p.v}</td><td class="sum">${p.qty}</td><td>${icon("right",16)}</td></tr>`).join("")}</tbody>
     <tfoot><tr><td>${query?"筛选小计":"合计"} · ${list.length} ${products?"款":"家"}</td><td class="secondary"></td><td class="secondary"></td><td>${total("h")}</td><td>${total("v")}</td><td>${total("qty")}</td><td></td></tr></tfoot></table>`
+}
+function shopStatus(id){
+  const rows=activeOrders().filter(o=>o.shop_id===id)
+  const stages=[...new Set(rows.map(o=>o.stage))]
+  if(stages.length===1)return `<small>${status(stages[0])}</small>`
+  return `<small>${catalog.stages.filter(s=>stages.includes(s)).map(s=>s+" "+rows.filter(o=>o.stage===s).length).join(" · ")}</small>`
+}
+function batchScope(){
+  if(query&&tab==="products")return []
+  const shown=new Set(data.report.shops.filter(s=>match(query,s.name)).map(s=>s.id))
+  return data.orders.filter(o=>eligible(o)&&shown.has(o.shop_id))
+}
+const sumQty=list=>list.reduce((n,o)=>n+o.qty,0)
+const counts=list=>`${list.length} 单 · ${sumQty(list)} 张`
+function batchBar(list,single=false){
+  if(!list.length)return '<div class="panel-bottom muted">这家店的有效订单都已配送</div>'
+  const initial=list.reduce((n,o)=>Math.min(n,catalog.stages.indexOf(o.stage)),targets.length-1)
+  return `<form class="panel-bottom bulk-form" id="bulk-form">
+    <div class="between"><b>${single?"整店处理":"统一标记为"}</b><span id="affected" aria-live="polite"></span></div>
+    <div class="status-options" role="group" aria-label="目标处理状态">
+    ${targets.map((s,i)=>`<button type="button" data-target="${s}" aria-pressed="${i===initial}" ${i<initial?"disabled":""}>${s}</button>`).join("")}
+    </div>
+    <small id="skip"></small>
+    <p class="warning" hidden role="alert"></p>
+    <button class="primary" id="apply-batch" type="submit"></button>
+  </form>`
+}
+function bindBatch(list){
+  const form=$("#bulk-form")
+  if(!form)return
+  const panel=$("#panel"), apply=$("#apply-batch"), warning=$(".warning",form)
+  const toggles=[...form.querySelectorAll("[data-target]")]
+  const single=$("#all-shops")===null
+  const checks=[...panel.querySelectorAll("[data-pick-shop]")]
+  const all=$("#all-shops")
+  let target=toggles.find(b=>b.getAttribute("aria-pressed")==="true").dataset.target
+  let changing=[]
+  function show(){
+    const chosen=new Set(checks.filter(c=>c.checked).map(c=>Number(c.dataset.pickShop)))
+    if(all){
+      all.checked=chosen.size===checks.length
+      all.indeterminate=chosen.size>0&&!all.checked
+    }
+    const selected=single?list:list.filter(o=>chosen.has(o.shop_id))
+    changing=selected.filter(o=>catalog.stages.indexOf(o.stage)<catalog.stages.indexOf(target))
+    const skipped=selected.length-changing.length
+    const shops=new Set(changing.map(o=>o.shop_id)).size
+    $("#affected").textContent=(single?"":shops+" 家 · ")+counts(changing)
+    $("#skip").textContent=(skipped?`跳过 ${skipped} 单。`:"")+"逐单保存，处理完成前请勿关闭页面。"
+    apply.disabled=!changing.length
+    apply.textContent=changing.length?`确认将 ${changing.length} 单标为${target}`:selected.length?"没有需要更新的订单":"请选择门店"
+    for(const button of toggles)button.setAttribute("aria-pressed",button.dataset.target===target)
+  }
+  for(const button of toggles)button.onclick=()=>{target=button.dataset.target;show()}
+  if(all)all.onchange=()=>{for(const c of checks)c.checked=all.checked;show()}
+  for(const c of checks)c.onchange=show
+  show()
+  form.onsubmit=async e=>{
+    e.preventDefault()
+    if(panel.dataset.busy||apply.disabled||!changing.length)return
+    const orders=changing.slice()
+    const stage=target
+    panel.dataset.busy="1"
+    panel.oncancel=e=>e.preventDefault()
+    panel.inert=true
+    apply.textContent="正在保存…"
+    warning.hidden=true
+    let result
+    try{
+      result=await advanceOrders(orders,stage,(n,total)=>{
+        apply.textContent=`正在保存 ${n+1} / ${total} …`
+      })
+    }catch(error){
+      warning.hidden=false
+      const n=error.updated||0
+      const cause=error.status===409?"下一单有变化。":"下一单结果待核实。"
+      warning.textContent=`${orders.length} 单中已确认更新 ${n} 单。${cause}已暂停，请先刷新核对。`
+      panel.addEventListener("close",()=>load(),{once:true})
+      apply.disabled=true
+      apply.textContent="请刷新后再处理"
+      for(const control of [...checks,...toggles,all])if(control)control.disabled=true
+      return
+    }finally{
+      panel.inert=false
+      panel.oncancel=null
+      delete panel.dataset.busy
+    }
+    closePanel()
+    await load()
+    toast(`已将 ${result.updated} 单标为${stage}`)
+  }
+}
+function batchPanel(list){
+  if(!list.length)return
+  const shops=new Map()
+  for(const o of list){
+    if(!shops.has(o.shop_id))shops.set(o.shop_id,[])
+    shops.get(o.shop_id).push(o)
+  }
+  const grouped=Array.from(shops).sort(([a],[b])=>a-b)
+  openPanel("批量处理",`<div class="batch-pick">
+    <div class="batch-note">${rangeLabel(page==="daily"?period:filters)} · ${page==="daily"?"未配送订单":"已勾选的订单"}</div>
+    <label class="between pick-all"><span class="flex"><input type="checkbox" id="all-shops" checked>全选门店</span><span>${shops.size} 家 · ${counts(list)}</span></label>
+    ${grouped.map(([id,rows])=>`<label class="shop-pick"><input type="checkbox" checked data-pick-shop="${id}">
+      <span class="grow"><b>${esc(rows[0].shop)}</b><small>${catalog.stages.filter(s=>rows.some(o=>o.stage===s)).map(s=>s+" "+rows.filter(o=>o.stage===s).length).join(" · ")}</small></span>
+      <span>${counts(rows)}</span></label>`).join("")}
+    </div>${batchBar(list)}`)
+  bindBatch(list)
 }
 function breakdown(key, byShop){
   const list=activeOrders().filter(o=>!byShop||o.shop_id===Number(key))
   const title=byShop?list[0].shop:data.report.products.find(p=>p.sku===key).name
   const groups=list.flatMap(o=>o.items.filter(i=>byShop||i.sku===key).map(i=>({o,i})))
   const qty=groups.reduce((n,row)=>n+row.i.qty,0)
-  openPanel(title,`<div class="pad"><p class="muted">${date}　·　${byShop?"门店分拣明细":esc(key)}　·　共 ${qty} 张</p>
+  const editable=byShop?list.filter(eligible):[]
+  openPanel(title,`<div class="pad"><p class="muted">${rangeLabel(period)} · ${byShop?"门店分拣明细":esc(key)} · 共 ${qty} 张</p>
     <div class="lines">${groups.map(({o,i})=>`<button data-order="${o.id}" class="detail-line">
       <span><b>${esc(byShop?i.name:o.shop)}</b> ${shopBadge(o.style)}
       <small>${esc([byShop?i.sku:i.name,i.spec,price(i.cents)].filter(Boolean).join(" · "))}</small>
-      <small>${esc(o.author)} · ${o.created.slice(11,16)} · ${o.number}</small></span>
-      <strong>${i.direction} × ${i.qty}</strong>${icon("right",16)}</button>`).join("")}</div></div>`)
+      <small>${esc(o.author)} · ${o.created.slice(period.start===period.end?11:5,16)} · ${o.number}</small></span>
+      <span class="line-status"><strong>${i.direction} × ${i.qty}</strong>${status(o.stage)}</span>${icon("right",16)}</button>`).join("")}</div></div>${byShop?batchBar(editable,true):""}`)
+  if(byShop)bindBatch(editable)
 }
 
 function historyView(){
@@ -151,23 +294,59 @@ function historyView(){
    <div class="flex actions"><button id="refresh">${icon("reload")}刷新</button>${exportBtn("导出筛选结果")}</div></div>
    <section class="card data">
    <form id="filters" class="bar filters">
-    <label>日期<input type="date" name="date" aria-label="订单日期" value="${filters.date}"></label>
+    <label>开始<input type="date" name="start" aria-label="开始日期" value="${filters.start}" max="9999-12-31"></label>
+    <label>结束<input type="date" name="end" aria-label="结束日期" value="${filters.end}" max="9999-12-31"></label>
     <select name="store" aria-label="筛选门店"><option value="">全部门店</option>${catalog.shops.map(s=>choice(s.id,s.name,filters.store)).join("")}</select>
     <select name="stage" aria-label="筛选状态"><option value="">全部状态</option>${catalog.stages.map(s=>choice(s,s,filters.stage)).join("")}</select>
     ${search("q","单号、门店、提交人、产品或货号",filters.q)}
     <button class="primary">查询</button><button type="button" id="reset">重置</button>
    </form>
-   ${!data.orders.length?empty("没有符合条件的订单","换个日期或重置筛选条件。"):`<div class="scroll"><table class="history"><thead>
-      <tr><th>门店 / 订单号</th><th>提交人</th><th>提交时间</th><th>产品</th><th>数量</th><th>处理状态</th><th></th></tr></thead>
+   ${!data.orders.length?empty("没有符合条件的订单","换个日期或重置筛选条件。"):`<div class="selection-bar">
+      <label class="flex"><input id="all-orders" type="checkbox">全选可处理订单</label>
+      <span id="picked-count" class="muted" aria-live="polite"></span>
+      <button class="batch-action" id="batch-orders" disabled>${icon("orders",17)}批量处理</button></div>
+     <div class="scroll"><table class="history"><thead>
+      <tr><th class="select-cell">选择</th><th>门店 / 订单号</th><th>提交人</th><th>提交时间</th><th>产品</th><th>数量</th><th>处理状态</th><th></th></tr></thead>
       <tbody>${data.orders.map(o=>`<tr data-order="${o.id}">
+        <td class="select-cell"><input type="checkbox" aria-label="选择 ${esc(o.shop)} ${o.number}" data-pick="${o.id}" ${eligible(o)?"":"disabled"}></td>
         <td><button class="rowname"><span>${esc(o.shop)}<small>${o.number}</small></span></button></td>
         <td>${esc(o.author)}<small>来源 · ${esc(o.account)}</small></td><td>${o.created}</td><td>${o.items.length} 款</td><td><b>${o.qty} 张</b></td><td>${status(o.stage)}</td>
         <td><span class="link">查看 ${icon("right",16)}</span></td></tr>`).join("")}</tbody></table></div>`}</section>
    <p class="tip">免登录订单的门店和姓名由提交人填写。异常需求请向门店核实。查询匹配整单，已作废订单不计入汇总和导出。</p>`
   const form=$("#filters")
+  const picks=[...main.querySelectorAll("[data-pick]:enabled")],all=$("#all-orders"),bulk=$("#batch-orders")
+  const current=()=>({...Object.fromEntries(new FormData(form)),q:$("#q").value.trim()})
+  const dirty=()=>Object.entries(current()).some(([k,v])=>v!==filters[k])
+  const selected=()=>{
+    const ids=new Set(picks.filter(c=>c.checked).map(c=>Number(c.dataset.pick)))
+    return data.orders.filter(o=>ids.has(o.id))
+  }
+  const update=()=>{
+    $("#export").disabled=dirty()||!activeOrders().length
+    if(!all)return
+    const rows=selected()
+    all.disabled=!picks.length
+    all.checked=!!rows.length&&rows.length===picks.length
+    all.indeterminate=!!rows.length&&!all.checked
+    bulk.disabled=!rows.length||dirty()
+    $("#picked-count").textContent=rows.length?"已选 "+counts(rows):"可处理 "+picks.length+" 单"
+  }
+  if(all){
+    all.onchange=()=>{for(const c of picks)c.checked=all.checked;update()}
+    for(const c of picks)c.onchange=update
+    bulk.onclick=()=>{if(!dirty())batchPanel(selected())}
+  }
+  update()
+  form.oninput=update
   form.onsubmit=e=>{
     e.preventDefault()
-    filters={...Object.fromEntries(new FormData(form)),q:$("#q").value.trim()}
+    const next=current()
+    if(next.start&&next.end&&next.start>next.end){
+      toast("结束日期不能早于开始日期，请重新选择。",true)
+      update()
+      return
+    }
+    filters=next
     load()
   }
   form.onchange=e=>{if(e.target.id!=="q")form.requestSubmit()}
@@ -229,7 +408,7 @@ function management(){
 }
 function manageRows(){
   const isProduct=page==="products"
-  const records=catalog[page].filter(p=>(enabled===""||String(p.active)===enabled)&&match(managementQuery,p.name,p.sku,p.spec))
+  const records=catalog[page].filter(p=>(enabled===""||String(Number(p.active))===enabled)&&match(managementQuery,p.name,p.sku,p.spec))
   const titles=isProduct?["产品名称","货号","规格","价格","出图备注"]:["门店名称","出图风格"]
   $("#managed").innerHTML=records.length?`<div class="scroll"><table class="manage"><thead><tr>
     ${titles.map(t=>`<th>${t}</th>`).join("")}<th>状态</th><th>操作</th></tr></thead>
@@ -292,7 +471,7 @@ function importPanel(){
 }
 
 async function download(){
-  const params=page==="daily"?{date}:filters
+  const params=page==="daily"?period:filters
   const btn=$("#export")
   btn.disabled=true
   try{
@@ -306,7 +485,7 @@ async function download(){
     }
     const a=document.createElement("a")
     a.href=URL.createObjectURL(workbook(fresh.orders))
-    a.download="价格牌-"+(params.date||"全部日期")+".xlsx"
+    a.download="价格牌-"+rangeLabel(params).replace(" 至 ","至")+".xlsx"
     a.click()
     setTimeout(()=>URL.revokeObjectURL(a.href),60000)
     toast("已导出分拣明细、出图汇总和产品合计")
@@ -314,6 +493,7 @@ async function download(){
   finally{btn.disabled=false}
 }
 document.addEventListener("click",e=>{
+  if(e.target.closest(".select-cell"))return
   const el=e.target.closest("button,tr")
   if(!el||el.disabled||el.hasAttribute("data-close"))return
   const row=el.closest("tr") || el
@@ -323,18 +503,20 @@ document.addEventListener("click",e=>{
   if(order)return showOrder(order)
   if(key)return edit(key)
   if(el.dataset.offset){
-    const day=new Date(date+"T12:00:00Z")
-    day.setUTCDate(day.getUTCDate()+Number(el.dataset.offset))
-    date=day.toISOString().slice(0,10)
-    return load()
+    const days=1+(Date.parse(period.end)-Date.parse(period.start))/86400000
+    const by=days*Number(el.dataset.offset)
+    const start=shift(period.start,by),end=shift(period.end,by)
+    if(!start||!end)return toast("超出可选日期范围。",true)
+    return changeDates(start,end)
   }
+  if(el.dataset.days)return changeDates(shift(catalog.today,1-Number(el.dataset.days)),catalog.today)
   if(el.dataset.tab){tab=el.dataset.tab;query="";dashboard();return}
   if(el.dataset.pending){pending=el.dataset.pending==="1";dashboard();return}
   switch(el.id){
     case "refresh": load(true);break
-    case "today":date="";query="";load();break
-    case "latest":date=data.latest;load();break
-    case "day-orders":filters={...resetFilters(),date}; location.hash="history";break
+    case "batch":batchPanel(batchScope());break
+    case "latest":changeDates(data.latest,data.latest);break
+    case "day-orders":filters={...resetFilters(),...period}; location.hash="history";break
     case "sort":ascending=!ascending;summary();break
     case "new":edit();break
     case "import":importPanel();break
@@ -347,12 +529,13 @@ document.addEventListener("click",e=>{
   }
 })
 window.addEventListener("hashchange",()=>{
+  if(page==="daily"&&nav()==="history"&&period)filters={...resetFilters(),...period}
   closePanel()
   managementQuery=enabled=query=""
   window.scrollTo(0,0)
   load()
 })
-window.addEventListener("focus",()=>{
-  if(page==="daily"&&!$("#panel").open&&main.getAttribute("aria-busy")!=="true"&&!$("#find")?.value)load()
+document.addEventListener("visibilitychange",()=>{
+  if(!document.hidden&&page==="daily"&&!$("#panel").open&&main.getAttribute("aria-busy")!=="true"&&!$("#find")?.value)load()
 })
 load()
