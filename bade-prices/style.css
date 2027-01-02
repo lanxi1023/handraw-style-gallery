@@ -145,7 +145,7 @@ tfoot td {background:var(--wash);font-weight:650;padding-block:15px}
 /* 订单与维护 */
 .scroll {overflow:auto}
 .history,.manage {min-width:750px}
-.manage:not(:has(th:nth-child(5))) {min-width:470px}
+.manage:not(:has(th:nth-child(6))) {min-width:500px}
 .manage td,.history td {max-width:215px;padding-block:14px}
 .history td:nth-child(3),.manage td:nth-last-child(2),.manage td:last-child,.history td:last-child {white-space:nowrap}
 .filters {justify-content:flex-start;flex-wrap:wrap;gap:10px}
@@ -388,12 +388,18 @@ dialog header {position:sticky;top:0;display:flex;align-items:center;justify-con
 .summary .rowname small .badge {margin-top:3px}
 .selection-bar {border-top:1px solid var(--fine);padding:10px 20px;gap:14px;flex-wrap:wrap}
 .selection-bar label {min-height:33px}
-.selection-bar button {margin-left:auto}
-.history .select-cell {width:50px;text-align:center;vertical-align:middle;padding-right:6px}
-.history td.select-cell {cursor:default}
+.selection-bar > button {margin-left:auto}
+.remove-action {color:var(--dark);border-color:var(--blush)}
+.remove-action:hover:not(:disabled) {background:var(--tint);border-color:var(--brick)}
+.remove-list {list-style:none;margin:0;padding:0;max-height:32dvh;overflow:auto;overscroll-behavior:contain}
+.remove-list li {padding:9px 0;overflow-wrap:anywhere}
+.remove-list li+li {border-top:1px solid var(--fine)}
+.remove-list small {margin-top:2px}
+.data .select-cell {width:54px;text-align:center;vertical-align:middle;padding-right:6px;white-space:nowrap}
+.data td.select-cell {cursor:default}
 .select-cell input {vertical-align:middle;cursor:pointer}
 .select-cell input:disabled {cursor:default}
-.history tr:has(input:checked) {background:#fff5eb}
+.history tr:has(input:checked),.manage tr:has(input:checked) {background:#fff5eb}
 .history td:nth-child(3) {white-space:normal}
 .history td:nth-child(4) {white-space:nowrap}
 .detail-line .line-status {flex:none;display:grid;justify-items:end;gap:4px}
@@ -442,7 +448,10 @@ dialog header {position:sticky;top:0;display:flex;align-items:center;justify-con
   .filters select {max-width:100%;flex:1;min-width:110px}
   .batch-note {font-size:12px}
   .shop-pick {gap:10px}
-  .history .select-cell {padding-left:14px}
+  .data .select-cell {padding-left:14px}
+  .selection-bar .actions button {padding:0 9px}
+  .selection-bar .actions .ico {display:none}
+  .selection-bar label {gap:6px}
 }
 @media(max-width:375px){
   .dashboard-head h1 {font-size:18px}

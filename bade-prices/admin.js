@@ -5,9 +5,9 @@ import {$,esc,price,icon,brand,pastry,choice,empty,toast,openPanel,closePanel} f
 
 const routes = { daily:["grid","报单看板"], history:["orders","订单记录"], products:["box","产品管理"], shops:["store","门店管理"] }
 const main = $("#main")
-const resetFilters = () => ({start:"",end:"",store:"",stage:"",q:""})
+const resetFilters = () => ({start:"",end:"",store:"",stage:"有效订单",q:""})
 let filters=resetFilters(), period=null, page, catalog, data, sequence=0
-let tab="products", pending=false, ascending=false, query="", managementQuery="", enabled=""
+let tab="products", pending=false, ascending=false, query="", managementQuery="", enabled="1"
 const nav=()=>Object.hasOwn(routes,location.hash.slice(1)) ? location.hash.slice(1) : "daily"
 const match=(text,...fields)=>fields.join(" ").toLowerCase().includes(text.trim().toLowerCase())
 const badge=(text,kind="")=>`<span class="badge ${kind}">${esc(text)}</span>`
@@ -54,6 +54,12 @@ function shell(){
     </div>
   </div>`
 }
+async function orderQuery(view,params){
+  const activeOnly=view==="history"&&params.stage==="有效订单"
+  const result=await api(view,activeOnly?{...params,stage:""}:params)
+  if(activeOnly)result.orders=result.orders.filter(o=>o.stage!=="已作废")
+  return result
+}
 async function load(refresh=false){
   const id=++sequence
   page=nav()
@@ -63,7 +69,7 @@ async function load(refresh=false){
   try{
     const cat = await api("catalog")
     if(id!==sequence)return
-    const result=page==="daily"?await api("daily",period||{start:cat.today,end:cat.today}):page==="history"?await api("history",filters):null
+    const result=page==="daily"?await api("daily",period||{start:cat.today,end:cat.today}):page==="history"?await orderQuery("history",filters):null
     if(id!==sequence)return
     catalog=cat
     data=result
@@ -289,6 +295,79 @@ function breakdown(key, byShop){
   if(byShop)bindBatch(editable)
 }
 
+const removeButton=`<button class="remove-action" id="bulk-remove" disabled>
+  <svg class="ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 14q.1 1 1 1h10q.9 0 1-1l1-14M10 10v7m4-7v7"/></svg>批量删除</button>`
+
+// Use the same authenticated, version-checked operations as the single-row editors.
+async function retire(kind,row){
+  const {id,version,name}=row
+  if(!Number.isSafeInteger(id)||!Number.isSafeInteger(version))throw new Error()
+  if(kind==="history"){
+    const result=await api("stage",{},{id,version,stage:"已作废"})
+    if(result?.ok!==true)throw new Error()
+    return
+  }
+  const fields=kind==="products"
+    ? {sku:row.sku,spec:row.spec,note:row.note,price:(row.cents/100).toFixed(2)}
+    : {style:row.style}
+  const result=await api(kind,{},{id,version,name,...fields,active:false})
+  if(result?.id!==id)throw new Error()
+}
+function removePanel(kind,rows){
+  if(kind!==page||!rows.length||main.getAttribute("aria-busy")==="true")return
+  const orders=kind==="history",products=kind==="products"
+  const noun=orders?"订单":products?"产品":"门店"
+  const unit=orders?"单":products?"款":"家"
+  const delivered=orders?rows.filter(o=>o.stage==="已配送").length:0
+  const summary=orders?counts(rows):`${rows.length} ${unit}${noun}`
+  const detail=r=>orders?[r.shop, r.number+" · "+r.stage+" · "+r.qty+" 张"]:
+    [r.name,products?[r.sku,r.spec,price(r.cents)].filter(Boolean).join(" · "):r.style]
+  const tip=orders?"订单将作废，不再计入汇总和 Excel。可在“已作废”中打开订单，修改状态恢复。":
+    `所选${noun}将停用，报单页不再显示。历史订单和原价保留，可在“已停用”中重新启用。`
+  const seq=sequence
+  openPanel("批量删除"+noun,`<div class="pad form">
+    <h3>已选 ${summary}</h3>
+    <p class="warning">${delivered?`其中有 ${delivered} 单已配送。`:""}${tip}</p>
+    <ul class="remove-list">${rows.map(r=>{
+      const [name,info]=detail(r)
+      return `<li><b>${esc(name)}</b><small>${esc(info)}</small></li>`
+    }).join("")}</ul></div>
+    <div class="panel-bottom"><small id="remove-progress" role="status">逐条保存，完成前请勿关闭页面。</small>
+    <div class="flex actions"><button data-close>取消</button>
+    <button class="primary" id="confirm-remove">确认删除 ${rows.length} ${unit}</button></div></div>`)
+  const panel=$("#panel"),button=$("#confirm-remove"),progress=$("#remove-progress")
+  button.onclick=async()=>{
+    if(panel.dataset.busy||button.disabled)return
+    if(seq!==sequence||nav()!==kind){closePanel();return toast("列表已变化，请重新选择。",true)}
+    button.disabled=true
+    panel.dataset.busy="1"
+    panel.oncancel=e=>e.preventDefault()
+    for(const b of panel.querySelectorAll("[data-close]"))b.disabled=true
+    let saved=0
+    try{
+      for(const row of rows){
+        progress.textContent=`正在保存 ${saved+1} / ${rows.length}，请勿关闭页面。`
+        await retire(kind,row)
+        saved++
+      }
+    }catch(error){
+      progress.className="warning"
+      const reason=error.status===409?"下一条已被修改。":"下一条结果待核实。"
+      progress.textContent=`已暂停，确认完成 ${saved} / ${rows.length} ${unit}。${reason}关闭后将刷新列表，请核对后再操作。`
+      button.hidden=true
+      $(".panel-bottom [data-close]",panel).textContent="关闭并刷新"
+      panel.addEventListener("close",()=>load(),{once:true})
+      return
+    }finally{
+      for(const b of panel.querySelectorAll("[data-close]"))b.disabled=false
+      panel.oncancel=null
+      delete panel.dataset.busy
+    }
+    closePanel()
+    await load()
+    toast((orders?"已作废 ":"已停用 ")+summary)
+  }
+}
 function historyView(){
   main.innerHTML=`<div class="headline"><h1>订单记录</h1><span class="muted">共 ${data.orders.length} 单</span>
    <div class="flex actions"><button id="refresh">${icon("reload")}刷新</button>${exportBtn("导出筛选结果")}</div></div>
@@ -297,18 +376,18 @@ function historyView(){
     <label>开始<input type="date" name="start" aria-label="开始日期" value="${filters.start}" max="9999-12-31"></label>
     <label>结束<input type="date" name="end" aria-label="结束日期" value="${filters.end}" max="9999-12-31"></label>
     <select name="store" aria-label="筛选门店"><option value="">全部门店</option>${catalog.shops.map(s=>choice(s.id,s.name,filters.store)).join("")}</select>
-    <select name="stage" aria-label="筛选状态"><option value="">全部状态</option>${catalog.stages.map(s=>choice(s,s,filters.stage)).join("")}</select>
+    <select name="stage" aria-label="筛选状态">${choice("有效订单","有效订单",filters.stage)}${choice("","全部状态",filters.stage)}${catalog.stages.map(s=>choice(s,s,filters.stage)).join("")}</select>
     ${search("q","单号、门店、提交人、产品或货号",filters.q)}
     <button class="primary">查询</button><button type="button" id="reset">重置</button>
    </form>
    ${!data.orders.length?empty("没有符合条件的订单","换个日期或重置筛选条件。"):`<div class="selection-bar">
-      <label class="flex"><input id="all-orders" type="checkbox">全选可处理订单</label>
+      <label class="flex"><input id="all-orders" type="checkbox">全选有效订单</label>
       <span id="picked-count" class="muted" aria-live="polite"></span>
-      <button class="batch-action" id="batch-orders" disabled>${icon("orders",17)}批量处理</button></div>
+      <div class="flex actions"><button class="batch-action" id="batch-orders" disabled>${icon("orders",17)}批量处理</button>${removeButton}</div></div>
      <div class="scroll"><table class="history"><thead>
       <tr><th class="select-cell">选择</th><th>门店 / 订单号</th><th>提交人</th><th>提交时间</th><th>产品</th><th>数量</th><th>处理状态</th><th></th></tr></thead>
       <tbody>${data.orders.map(o=>`<tr data-order="${o.id}">
-        <td class="select-cell"><input type="checkbox" aria-label="选择 ${esc(o.shop)} ${o.number}" data-pick="${o.id}" ${eligible(o)?"":"disabled"}></td>
+        <td class="select-cell"><input type="checkbox" aria-label="选择 ${esc(o.shop)} ${o.number}" data-pick="${o.id}" ${o.stage==="已作废"?"disabled":""}></td>
         <td><button class="rowname"><span>${esc(o.shop)}<small>${o.number}</small></span></button></td>
         <td>${esc(o.author)}<small>来源 · ${esc(o.account)}</small></td><td>${o.created}</td><td>${o.items.length} 款</td><td><b>${o.qty} 张</b></td><td>${status(o.stage)}</td>
         <td><span class="link">查看 ${icon("right",16)}</span></td></tr>`).join("")}</tbody></table></div>`}</section>
@@ -328,13 +407,16 @@ function historyView(){
     all.disabled=!picks.length
     all.checked=!!rows.length&&rows.length===picks.length
     all.indeterminate=!!rows.length&&!all.checked
-    bulk.disabled=!rows.length||dirty()
-    $("#picked-count").textContent=rows.length?"已选 "+counts(rows):"可处理 "+picks.length+" 单"
+    const delivered=rows.filter(o=>o.stage==="已配送").length
+    bulk.disabled=!rows.some(eligible)||dirty()
+    $("#bulk-remove").disabled=!rows.length||dirty()
+    $("#picked-count").textContent=rows.length?"已选 "+counts(rows)+(delivered?" · 批量处理跳过已配送 "+delivered+" 单":""):"可选 "+picks.length+" 单"
   }
   if(all){
     all.onchange=()=>{for(const c of picks)c.checked=all.checked;update()}
     for(const c of picks)c.onchange=update
-    bulk.onclick=()=>{if(!dirty())batchPanel(selected())}
+    bulk.onclick=()=>{if(!dirty())batchPanel(selected().filter(eligible))}
+    $("#bulk-remove").onclick=()=>{if(!dirty())removePanel("history",selected())}
   }
   update()
   form.oninput=update
@@ -401,7 +483,7 @@ function management(){
      ${search("admin-search",isProduct?"搜索货号、名称、规格":"搜索门店",managementQuery)}
      <select aria-label="启用状态" id="enabled">${[["","全部状态"],[1,"已启用"],[0,"已停用"]].map(([v,n])=>choice(v,n,enabled)).join("")}</select>
    </div><div id="managed"></div></section>
-   <p class="tip">${isProduct?"每个规格使用独立货号。修改价格或停用产品不会改动历史订单。":"门店风格用于后台分组和表格导出，无需店长选择。第二家专版门店尚待确认。"}</p>`
+   <p class="tip">${isProduct?"每个规格使用独立货号。新增产品排在前面，修改价格不影响历史订单。":"门店风格用于后台分组和表格导出，无需店长选择。"} 批量删除后，可在“已停用”中重新启用。</p>`
   $("#admin-search").oninput=e=>{managementQuery=e.target.value;manageRows()}
   $("#enabled").onchange=e=>{enabled=e.target.value;manageRows()}
   manageRows()
@@ -409,15 +491,39 @@ function management(){
 function manageRows(){
   const isProduct=page==="products"
   const records=catalog[page].filter(p=>(enabled===""||String(Number(p.active))===enabled)&&match(managementQuery,p.name,p.sku,p.spec))
+  if(isProduct)records.sort((a,b)=>b.id-a.id)
   const titles=isProduct?["产品名称","货号","规格","价格","出图备注"]:["门店名称","出图风格"]
-  $("#managed").innerHTML=records.length?`<div class="scroll"><table class="manage"><thead><tr>
+  const noun=isProduct?"产品":"门店",unit=isProduct?"款":"家"
+  $("#managed").innerHTML=records.length?`<div class="selection-bar">
+    <label class="flex"><input id="all-records" type="checkbox">全选已启用${noun}</label>
+    <span id="picked-count" class="muted" aria-live="polite"></span>${removeButton}</div>
+    <div class="scroll"><table class="manage"><thead><tr><th class="select-cell">选择</th>
     ${titles.map(t=>`<th>${t}</th>`).join("")}<th>状态</th><th>操作</th></tr></thead>
     <tbody>${records.map(p=>`<tr data-edit="${p.id}">
+      <td class="select-cell"><input type="checkbox" aria-label="选择 ${esc(p.name)} ${esc(p.sku||'')}" data-record="${p.id}" ${p.active?"":"disabled"}></td>
       ${isProduct?`<td>${label(p,"")}</td><td>${esc(p.sku)}</td><td>${esc(p.spec)||"—"}</td><td>${price(p.cents)}</td><td>${esc(p.note)||"—"}</td>`
       :`<td><b>${esc(p.name)}</b></td><td>${esc(p.style)}</td>`}
       <td>${p.active?badge("已启用","green"):badge("已停用")}</td>
       <td><button class="link">${icon("edit",16)}编辑</button></td></tr>`).join("")}</tbody></table></div>`:
     empty("暂无匹配的资料",catalog[page].length?"请检查关键词或状态。":"点击右上角新增，或导入产品 CSV。")
+  if(!records.length)return
+  const picks=[...main.querySelectorAll("[data-record]:enabled")]
+  const all=$("#all-records"),remove=$("#bulk-remove")
+  const update=()=>{
+    const n=picks.filter(c=>c.checked).length
+    all.disabled=!picks.length
+    all.checked=!!n&&n===picks.length
+    all.indeterminate=!!n&&!all.checked
+    remove.disabled=!n
+    $("#picked-count").textContent=n?`已选 ${n} ${unit}`:`可选 ${picks.length} ${unit}`
+  }
+  all.onchange=()=>{for(const c of picks)c.checked=all.checked;update()}
+  for(const c of picks)c.onchange=update
+  remove.onclick=()=>{
+    const ids=new Set(picks.filter(c=>c.checked).map(c=>Number(c.dataset.record)))
+    removePanel(isProduct?"products":"shops",records.filter(p=>p.active&&ids.has(p.id)))
+  }
+  update()
 }
 function edit(key){
   const kind=page, isProduct=kind==="products"
@@ -476,7 +582,7 @@ async function download(){
   btn.disabled=true
   try{
     const version=sequence
-    const fresh=await api(page,params)
+    const fresh=await orderQuery(page,params)
     if(version!==sequence)throw new Error("筛选条件已改变，请重新导出。")
     const signature=rows=>rows.map(o=>o.id+"-"+o.version).join(",")
     if(signature(fresh.orders)!==signature(data.orders)){
@@ -531,7 +637,8 @@ document.addEventListener("click",e=>{
 window.addEventListener("hashchange",()=>{
   if(page==="daily"&&nav()==="history"&&period)filters={...resetFilters(),...period}
   closePanel()
-  managementQuery=enabled=query=""
+  managementQuery=query=""
+  enabled="1"
   window.scrollTo(0,0)
   load()
 })

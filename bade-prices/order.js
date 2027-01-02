@@ -11,7 +11,8 @@ async function load(){
   const prev=$("#shop")?.value, author=$("#author")?.value||""
   try{
     const menu=await getMenu()
-    products=menu.products
+    // New catalogue entries have increasing IDs. Price edits keep their place.
+    products=[...menu.products].sort((a,b)=>b.id-a.id)
     shops=menu.shops
     const removed=[]
     for(const [id,item] of selected){
