@@ -40,7 +40,7 @@ async function start(){
       pin.focus()
       return
     }
-    try{await import("./admin.js")}catch{await signOut()}
+    try{await import("./admin.js?v=manual-4")}catch{await signOut()}
   }
 }
 document.addEventListener("click",async event=>{

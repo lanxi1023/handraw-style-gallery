@@ -1,4 +1,4 @@
-import {report} from "./business.js"
+import {report} from "./business.js?v=manual-4"
 
 // Minimal uncompressed ZIP for OOXML. Use inlineStr for all user-supplied text,
 // even when it resembles a number, hyperlink or formula.
@@ -78,18 +78,22 @@ export function exportData(orders){
   const active=orders.filter(o=>o.stage!=="已作废").sort((a,b)=>a.shop_id-b.shop_id||a.id-b.id)
   for(const o of active)for(const i of o.items){
     const fields=[i.sku,i.name,i.spec,i.cents,i.direction]
-    details.push([o.shop,...fields,i.qty,o.style,i.note,o.number,o.author,o.created,o.stage,o.account==="免登录·未核验"?"免登录报单":"登录报单",o.account])
-    const key=JSON.stringify([o.style,o.style==="普通版"?"":o.shop,...fields,i.note])
+    const origin=i.manual?"门店手填":"产品库"
+    details.push([o.shop,...fields,i.qty,o.style,i.note,o.number,o.author,o.created,o.stage,o.account==="免登录·未核验"?"免登录报单":"登录报单",o.account,origin])
+    const key=JSON.stringify([o.style,o.style==="普通版"?"":o.shop,...fields,i.note,origin])
     groups.set(key,(groups.get(key)||0)+i.qty)
   }
   if(!details.length)throw new Error("没有可导出的有效订单。")
-  const production=Array.from(groups,([k,qty])=>[...JSON.parse(k),qty,source])
+  const production=Array.from(groups,([k,qty])=>{
+    const row=JSON.parse(k),origin=row.pop()
+    return [...row,qty,source,origin]
+  })
     .sort((a,b)=>a.slice(0,3).join().localeCompare(b.slice(0,3).join(),"zh-CN"))
-  const totals=report(orders).products.map(i=>[i.sku,i.name,i.spec,i.shops,i.h,i.v,i.qty,i.variants,source])
+  const totals=report(orders).products.map(i=>[i.sku,i.name,i.spec,i.shops,i.h,i.v,i.qty,i.variants,source,i.manual?"门店手填":"产品库",i.variants===1?i.cents:""])
   return [
-    ["分拣明细","门店 货号 产品名称 规格 价格 方向 数量 出图风格 出图备注 订单号 提交人 提交时间 处理状态 数据来源 登录账号",details],
-    ["出图汇总","出图风格 专版门店 货号 产品名称 规格 价格 方向 出图备注 数量 数据来源",production],
-    ["产品合计","货号 产品名称 规格 门店数 横版 竖版 数量 内容版本数 数据来源",totals]
+    ["分拣明细","门店 货号 产品名称 规格 价格 方向 数量 出图风格 出图备注 订单号 提交人 提交时间 处理状态 数据来源 登录账号 产品来源",details],
+    ["出图汇总","出图风格 专版门店 货号 产品名称 规格 价格 方向 出图备注 数量 数据来源 产品来源",production],
+    ["产品合计","货号 产品名称 规格 门店数 横版 竖版 数量 内容版本数 数据来源 产品来源 价格",totals]
   ]
 }
 export function workbook(orders){

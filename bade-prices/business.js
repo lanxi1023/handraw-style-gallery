@@ -1,5 +1,7 @@
 import {rpc} from "./auth.js"
 
+// Handwritten items never share a grouping key with an official SKU.
+export const lineKey=i=>JSON.stringify(i.manual?["manual",i.name,i.cents]:["sku",i.sku])
 // Group snapshots without conflating separate prices, templates or directions.
 export function report(orders){
   const products=new Map(),shops=new Map()
@@ -11,11 +13,12 @@ export function report(orders){
     const s=shops.get(o.shop_id)
     s.orders++
     for(const i of o.items){
-      if(!products.has(i.sku))products.set(i.sku,{sku:i.sku,name:i.name,spec:i.spec,variants:new Set(),shops:new Set(),h:0,v:0,qty:0})
-      const p=products.get(i.sku)
+      const key=lineKey(i)
+      if(!products.has(key))products.set(key,{sku:i.sku,name:i.name,spec:i.spec,manual:!!i.manual,cents:i.cents,variants:new Set(),shops:new Set(),h:0,v:0,qty:0})
+      const p=products.get(key)
       p.shops.add(o.shop_id)
       p.variants.add(JSON.stringify([i.name,i.spec,i.cents]))
-      s.skus.add(i.sku)
+      s.skus.add(key)
       for(const row of [p,s,res]){
         row[i.direction==="横版"?"h":"v"]+=i.qty
         row.qty+=i.qty

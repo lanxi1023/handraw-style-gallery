@@ -1,5 +1,5 @@
-import {workbook} from "./excel.js"
-import {api,advanceOrders} from "./business.js"
+import {workbook} from "./excel.js?v=manual-4"
+import {api,advanceOrders,lineKey} from "./business.js?v=manual-4"
 import {user} from "./auth.js"
 import {$,esc,price,icon,brand,pastry,choice,empty,toast,openPanel,closePanel} from "./common.js"
 
@@ -150,7 +150,7 @@ function dashboard(){
 }
 function summary(){
   const products=tab==="products", r=data.report
-  const list=r[tab].filter(p=>match(query,p.name,p.sku,p.spec))
+  const list=r[tab].filter(p=>match(query,p.name,p.sku,p.spec,p.manual?"门店手填":""))
   const available=batchScope()
   $("#batch").disabled=!available.length
   $("#batch").title=query&&products?"请先清空产品搜索，或到订单记录勾选整单":available.length?"按门店批量更新订单":"暂无可处理的订单"
@@ -158,7 +158,7 @@ function summary(){
   if(!list.length){
     const setup=!catalog.products.some(p=>p.active)
     const action=setup?'<a href="#products" class="btn">维护产品</a>':data.latest?`<button id="latest">查看最近报单日 · ${data.latest}</button>`:""
-    $("#results").innerHTML=query?empty("没有匹配的记录","请换一个关键词。"):empty("所选日期暂无有效订单",setup?"先添加或导入产品，再打开门店报单。":"门店提交后，汇总会在这里显示。",action)
+    $("#results").innerHTML=query?empty("没有匹配的记录","请换一个关键词。"):empty("所选日期暂无有效订单",setup?"可维护固定产品，也可由门店手填报单。":"门店提交后，汇总会在这里显示。",action)
     return
   }
   const total=k=>list.reduce((a,p)=>a+p[k],0)
@@ -166,9 +166,9 @@ function summary(){
     <thead><tr><th>${products?"产品名称":"门店名称"}</th><th class="secondary">${products?"货号":"订单数"}</th><th class="secondary">${products?"门店数":"产品数"}</th>
     <th>${icon("h",16)}横版</th><th>${icon("v",16)}竖版</th>
     <th aria-sort="${ascending?"ascending":"descending"}"><button class="link" id="sort">合计${icon("sort",15)}</button></th><th></th></tr></thead>
-    <tbody>${list.map(p=>`<tr ${products?`data-sku="${esc(p.sku)}"`:`data-shop="${p.id}"`}>
-      <td><button class="rowname">${products?label(p,[p.spec,p.variants>1?"多版本":""].filter(Boolean).join(" · ")):"<span>"+esc(p.name)+shopStatus(p.id)+"</span>"}</button></td>
-      <td class="secondary">${products?esc(p.sku):p.orders}</td><td class="secondary">${products?p.shops:p.skus}</td>
+    <tbody>${list.map(p=>`<tr ${products?`data-sku="${esc(lineKey(p))}"`:`data-shop="${p.id}"`}>
+      <td><button class="rowname">${products?label(p,p.manual?"门店手填 · "+price(p.cents):[p.spec,p.variants>1?"多版本":""].filter(Boolean).join(" · ")):"<span>"+esc(p.name)+shopStatus(p.id)+"</span>"}</button></td>
+      <td class="secondary">${products?esc(p.manual?"—":p.sku):p.orders}</td><td class="secondary">${products?p.shops:p.skus}</td>
       <td>${p.h}</td><td>${p.v}</td><td class="sum">${p.qty}</td><td>${icon("right",16)}</td></tr>`).join("")}</tbody>
     <tfoot><tr><td>${query?"筛选小计":"合计"} · ${list.length} ${products?"款":"家"}</td><td class="secondary"></td><td class="secondary"></td><td>${total("h")}</td><td>${total("v")}</td><td>${total("qty")}</td><td></td></tr></tfoot></table>`
 }
@@ -282,14 +282,15 @@ function batchPanel(list){
 }
 function breakdown(key, byShop){
   const list=activeOrders().filter(o=>!byShop||o.shop_id===Number(key))
-  const title=byShop?list[0].shop:data.report.products.find(p=>p.sku===key).name
-  const groups=list.flatMap(o=>o.items.filter(i=>byShop||i.sku===key).map(i=>({o,i})))
+  const product=byShop?null:data.report.products.find(p=>lineKey(p)===key)
+  const title=byShop?list[0].shop:product.name
+  const groups=list.flatMap(o=>o.items.filter(i=>byShop||lineKey(i)===key).map(i=>({o,i})))
   const qty=groups.reduce((n,row)=>n+row.i.qty,0)
   const editable=byShop?list.filter(eligible):[]
-  openPanel(title,`<div class="pad"><p class="muted">${rangeLabel(period)} · ${byShop?"门店分拣明细":esc(key)} · 共 ${qty} 张</p>
+  openPanel(title,`<div class="pad"><p class="muted">${rangeLabel(period)} · ${byShop?"门店分拣明细":product.manual?"门店手填 · "+price(product.cents):esc(product.sku)} · 共 ${qty} 张</p>
     <div class="lines">${groups.map(({o,i})=>`<button data-order="${o.id}" class="detail-line">
       <span><b>${esc(byShop?i.name:o.shop)}</b> ${shopBadge(o.style)}
-      <small>${esc([byShop?i.sku:i.name,i.spec,price(i.cents)].filter(Boolean).join(" · "))}</small>
+      <small>${esc([i.manual?"门店手填":byShop?i.sku:i.name,i.spec,price(i.cents)].filter(Boolean).join(" · "))}</small>
       <small>${esc(o.author)} · ${o.created.slice(period.start===period.end?11:5,16)} · ${o.number}</small></span>
       <span class="line-status"><strong>${i.direction} × ${i.qty}</strong>${status(o.stage)}</span>${icon("right",16)}</button>`).join("")}</div></div>${byShop?batchBar(editable,true):""}`)
   if(byShop)bindBatch(editable)

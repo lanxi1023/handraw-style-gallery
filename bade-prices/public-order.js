@@ -26,7 +26,7 @@ async function post(name,body){
     })
     if(!response.ok){
       const messages={
-        400:"请检查报单内容、提交人和数量。",
+        400:"请检查品名、价格、方向、提交人和数量。",
         401:"报单配置不可用，请联系总部。",
         403:"报单入口暂不可用，请联系总部。",
         404:"报单服务尚未开通，请联系总部。",
@@ -55,7 +55,8 @@ export async function getMenu(){
 }
 export async function submitOrder({token,shop_id,shop_version,author,items}){
   const p={token,shop_id,shop_version,author,
-    items:items.map(({id,version,qty,direction})=>({id,version,qty,direction}))}
+    items:items.map(({id,version,name,cents,qty,direction})=>id===undefined
+      ?{name,cents,qty,direction}:{id,version,qty,direction})}
   const data=await post("bade_link_submit",{p})
   if(!fields(data,"created,number")||!/^BD\d{8}-\d{4,}$/.test(data.number)||
      !/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(data.created))

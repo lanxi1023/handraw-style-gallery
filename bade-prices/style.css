@@ -208,6 +208,24 @@ dialog header {position:sticky;top:0;display:flex;align-items:center;justify-con
 .order-filter .search {flex:1}
 .order-filter button {color:var(--text)}
 .order-filter button[aria-pressed=true] {background:var(--tint);color:var(--dark);border-color:var(--blush)}
+#manual-add {width:100%;margin-bottom:12px;padding-inline:14px;justify-content:space-between;background:#fff9f2;border:1px dashed #d8ac92;color:var(--muted);font-weight:400}
+#manual-add b {display:flex;align-items:center;gap:5px;color:var(--dark)}
+.manual-line {display:flex;align-items:center;padding-right:8px;border-color:#d1846f;margin-bottom:10px;scroll-margin:84px 0 110px}
+.manual-line .manual-edit {flex:1;min-width:0;padding:12px;gap:10px;background:none;border:0;text-align:left}
+.manual-edit .grow {overflow-wrap:anywhere;font-size:16px;white-space:normal}
+.manual-edit small {margin-top:4px;font-size:13px}
+.manual-tag {background:var(--tint);border-radius:6px;color:var(--dark);padding:2px 6px;margin-right:4px}
+.manual-line .icon {width:40px;min-height:44px}
+.manual-config {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:14px}
+.manual-config b {display:block;margin-bottom:6px;font-size:13px}
+#manual-form input {font-size:16px}
+#manual-form .qty input {padding:0}
+#manual-form .directions button {padding-inline:9px}
+@media(max-width:370px){
+  #manual-form .directions button {padding-inline:7px}
+  #manual-form .directions svg {display:none}
+  #manual-form .qty button {min-width:32px}
+}
 .select-item {margin-bottom:10px;border-radius:14px;scroll-margin:85px}
 .select-item.chosen {border-color:#d1846f;background:#fffdf9}
 .select-item label {display:flex;align-items:center;gap:12px;min-height:78px;padding:13px 16px;overflow-wrap:anywhere}
