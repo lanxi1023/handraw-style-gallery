@@ -189,8 +189,20 @@ dialog header {position:sticky;top:0;display:flex;align-items:center;justify-con
 .order-title h1 {font-size:26px}
 .order-title p {font-size:13px;margin-top:5px;color:var(--muted)}
 .order-title img {width:45%;max-width:238px}
-.who {padding:17px;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:12px}
+.who {padding:17px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .mobile input:not([type=checkbox]),.mobile select {min-height:44px;font-size:16px;padding:8px}
+/* Keep the native picker, but draw both fields with the same box on iOS. */
+.mobile .who label {min-width:0;position:relative}
+.mobile .who #shop,.mobile .who #author {
+  -webkit-appearance:none;appearance:none;box-sizing:border-box;flex:none;
+  width:100%;height:44px;margin:0;padding:10px 8px;line-height:22px;font-size:16px;
+  border:1px solid #e1d9cc;border-radius:9px;background:var(--paper);color:var(--ink)
+}
+.mobile .who #shop {padding-right:26px;text-overflow:ellipsis}
+.mobile .who label:first-child::after {
+  content:"";position:absolute;right:11px;bottom:20px;width:7px;height:7px;
+  border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg);pointer-events:none
+}
 .mobile .search input {padding-left:38px;background:var(--paper)}
 .order-filter {background:var(--canvas);position:sticky;top:0;z-index:1;padding:16px 0 12px}
 .order-filter .search {flex:1}
@@ -363,12 +375,13 @@ dialog header {position:sticky;top:0;display:flex;align-items:center;justify-con
   .admin .topbar {gap:4px}
 }
 @media(max-width:359px) {
+  .mobile .who {padding:10px;gap:8px}
   .admin .brand {font-size:14px;gap:4px}
   .admin .tools .btn {font-size:12px;padding:0 5px}
 }
 
 .source-note {font-size:13px;color:#774329;margin:14px 0 0;line-height:1.65}
-.mobile .who input#author::placeholder {font-size:14px}
+.mobile .who input#author::placeholder {font-size:inherit}
 .mobile .success .muted {font-size:13px}
 
 /* 总部批次处理 */
