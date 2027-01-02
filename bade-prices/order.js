@@ -1,5 +1,5 @@
 import {getMenu,submitOrder} from "./public-order.js?v=manual-4"
-import {$,esc,price,icon,brand,pastry,meta,choice,empty,toast,openPanel,closePanel} from "./common.js"
+import {$,esc,price,icon,brand,pastry,meta,choice,empty,toast,openPanel,closePanel} from "./common.js?v=pastries-5"
 
 const main=$("#main")
 const panel=$("#panel")
@@ -93,6 +93,7 @@ function card(p){
 function manualCard({p,direction,qty}){
   return `<article data-id="${p.id}" class="card manual-line">
     <button class="manual-edit" data-manual="edit" aria-label="编辑 ${esc(p.name)}">
+      ${pastry(p)}
       <span class="grow"><b>${esc(p.name)}</b><small><span class="manual-tag">手填</span> ${direction} × ${qty}</small></span>
       <b class="price">${price(p.cents)}</b>${icon("edit",16)}
     </button>

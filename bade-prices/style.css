@@ -119,8 +119,10 @@ tfoot td {background:var(--wash);font-weight:650;padding-block:15px}
 .rowname {text-align:left;white-space:normal;overflow-wrap:anywhere;min-height:38px;max-width:100%}
 .product {gap:12px;line-height:1.45;text-align:left}
 .product small {margin-top:2px}
-.pastry {display:flex;align-items:center;justify-content:center;flex:none;width:40px;height:40px;border-radius:12px;background:#fbf1e1 url("./pastries.svg") 0 0 /900% 100% no-repeat}
-.pastry.plain {background-image:none;color:#ab805e}
+.pastry {display:inline-block;flex:none;width:42px;height:42px;border-radius:13px;background:#fbf1e1 url("./pastries.svg?v=pastries-5") center no-repeat}
+#choices article:nth-child(4n+2) .pastry {background-color:#edf5ed}
+#choices article:nth-child(4n+3) .pastry {background-color:#fcebe5}
+#choices article:nth-child(4n) .pastry {background-color:#f2edf8}
 #progress {padding:22px 21px 16px}
 #progress h2 .ico {color:var(--brick)}
 #progress .between {font-size:13px;color:var(--muted);gap:6px}
@@ -213,6 +215,7 @@ dialog header {position:sticky;top:0;display:flex;align-items:center;justify-con
 .manual-line {display:flex;align-items:center;padding-right:8px;border-color:#d1846f;margin-bottom:10px;scroll-margin:84px 0 110px}
 .manual-line .manual-edit {flex:1;min-width:0;padding:12px;gap:10px;background:none;border:0;text-align:left}
 .manual-edit .grow {overflow-wrap:anywhere;font-size:16px;white-space:normal}
+.manual-edit .price {white-space:nowrap}
 .manual-edit small {margin-top:4px;font-size:13px}
 .manual-tag {background:var(--tint);border-radius:6px;color:var(--dark);padding:2px 6px;margin-right:4px}
 .manual-line .icon {width:40px;min-height:44px}
@@ -353,7 +356,7 @@ dialog header {position:sticky;top:0;display:flex;align-items:center;justify-con
   .order-title p {font-size:12px}
   .who {padding:13px;gap:9px}
   .select-item label {gap:9px;padding:12px}
-  .select-item .pastry {width:35px;height:35px}
+  #choices .pastry {width:39px;height:39px;border-radius:12px}
   .select-item .grow b,.price {font-size:15px}
   .config {padding:10px 12px}
   .directions button {padding:0 9px}
@@ -361,7 +364,10 @@ dialog header {position:sticky;top:0;display:flex;align-items:center;justify-con
   .qty input[type=text] {width:34px}
 }
 @media(max-width:375px){
-  .admin .pastry,.select-item .pastry,.admin .mode .ico {display:none}
+  .admin .mode .ico {display:none}
+  .admin .pastry {width:27px;height:27px}
+  #choices .pastry {width:34px;height:34px;border-radius:10px}
+  .select-item label,.manual-line .manual-edit {gap:7px;padding-inline:10px}
   .wrap,.order-wrap {width:calc(100% - 22px)}
   .admin nav a {padding:0 3px}
   .config {padding:8px}

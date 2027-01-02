@@ -1,4 +1,4 @@
-import {brand,$} from "./common.js"
+import {brand,$} from "./common.js?v=pastries-5"
 import {configure,signIn,signOut,forget} from "./auth.js"
 
 // Retire any stale callback parameters. Do not exchange codes on this page.
@@ -40,7 +40,7 @@ async function start(){
       pin.focus()
       return
     }
-    try{await import("./admin.js?v=manual-4")}catch{await signOut()}
+    try{await import("./admin.js?v=pastries-5")}catch{await signOut()}
   }
 }
 document.addEventListener("click",async event=>{

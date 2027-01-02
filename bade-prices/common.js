@@ -30,10 +30,35 @@ const paths = {
 export const icon = (name,size=18)=>`<svg aria-hidden="true" class="ico i-${name}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths[name]}</svg>`
 export const brand = `<div class="brand"><img alt="" width="42" height="42" src="./brand.png"><div>巴德船长·价格牌工作台</div></div>`
 export const meta = (p)=>[p.sku,p.spec].filter(Boolean).map(esc).join(" · ")
+// Pure decoration. Each page draws a fresh assortment, with no product data saved.
+const pastryCount=18
+const decorations=new WeakMap()
+let tray=[],lastPastry
+function shuffle(items){
+  for(let i=items.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1))
+    const temp=items[i]
+    items[i]=items[j]
+    items[j]=temp
+  }
+  return items
+}
+function refillTray(){
+  // Even a three-row menu gets a cake, a donut and a different small pastry.
+  const pick=pool=>pool[Math.floor(Math.random()*pool.length)]
+  const first=shuffle([pick([2,4,10,12,14]),pick([9,15]),pick([0,1,3,5,6,7,8,11,13,16,17])])
+  if(first[0]===lastPastry)first.reverse()
+  const rest=Array.from({length:pastryCount},(_,i)=>i).filter(i=>!first.includes(i))
+  return first.concat(shuffle(rest))
+}
 export function pastry(p) {
-  const which = ["野酸枣酥","草莓塔","女王卷","曲奇","奶酪蛋糕","鸡腿包","麻薯","慕斯杯","酸奶碗","帝王卷"].findIndex(x=>p.name.includes(x))
-  const number = which===9?2:which
-  return number<0 ? `<span class="pastry plain">${icon("tag",20)}</span>` : `<span aria-hidden="true" class="pastry" style="background-position:${100*number/8}% center"></span>`
+  if(!decorations.has(p)){
+    if(!tray.length)tray=refillTray()
+    lastPastry=tray.shift()
+    decorations.set(p,lastPastry)
+  }
+  const i=decorations.get(p)
+  return `<span aria-hidden="true" class="pastry" style="background-size:${pastryCount*100}% 100%;background-position:${100*i/(pastryCount-1)}% center"></span>`
 }
 export const choice = (value, text, selected) => `<option value="${esc(value)}" ${String(value)===String(selected)?"selected":""}>${esc(text)}</option>`
 export const empty=(title, sub="", extra="")=>`<div class="empty">${icon("orders",32)}<strong>${esc(title)}</strong><p>${esc(sub)}</p>${extra}</div>`

@@ -1,7 +1,7 @@
 import {workbook} from "./excel.js?v=manual-4"
 import {api,advanceOrders,lineKey} from "./business.js?v=manual-4"
 import {user} from "./auth.js"
-import {$,esc,price,icon,brand,pastry,choice,empty,toast,openPanel,closePanel} from "./common.js"
+import {$,esc,price,icon,brand,pastry,choice,empty,toast,openPanel,closePanel} from "./common.js?v=pastries-5"
 
 const routes = { daily:["grid","报单看板"], history:["orders","订单记录"], products:["box","产品管理"], shops:["store","门店管理"] }
 const main = $("#main")
