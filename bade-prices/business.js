@@ -1,0 +1,117 @@
+import {rpc} from "./auth.js"
+
+// Group snapshots without conflating separate prices, templates or directions.
+export function report(orders){
+  const products=new Map(),shops=new Map()
+  const res={orders:0,h:0,v:0,qty:0}
+  for(const o of orders){
+    if(o.stage==="已作废")continue
+    res.orders++
+    if(!shops.has(o.shop_id))shops.set(o.shop_id,{id:o.shop_id,name:o.shop,orders:0,skus:new Set(),h:0,v:0,qty:0})
+    const s=shops.get(o.shop_id)
+    s.orders++
+    for(const i of o.items){
+      if(!products.has(i.sku))products.set(i.sku,{sku:i.sku,name:i.name,spec:i.spec,variants:new Set(),shops:new Set(),h:0,v:0,qty:0})
+      const p=products.get(i.sku)
+      p.shops.add(o.shop_id)
+      p.variants.add(JSON.stringify([i.name,i.spec,i.cents]))
+      s.skus.add(i.sku)
+      for(const row of [p,s,res]){
+        row[i.direction==="横版"?"h":"v"]+=i.qty
+        row.qty+=i.qty
+      }
+    }
+  }
+  res.products=Array.from(products.values(),p=>({...p,shops:p.shops.size,variants:p.variants.size}))
+    .sort((a,b)=>b.qty-a.qty||a.sku.localeCompare(b.sku))
+  res.shops=Array.from(shops.values(),s=>({...s,skus:s.skus.size})).sort((a,b)=>b.qty-a.qty||a.id-b.id)
+  return res
+}
+
+export async function readOrders(filter,call=rpc){
+  const orders=[]
+  let before,latest
+  do{
+    const result=await call("orders",{...filter,before})
+    if(!Array.isArray(result?.orders))throw new Error("订单响应不完整，请重新加载。")
+    if(!before)latest=result.latest
+    for(const o of result.orders){
+      if(!Number.isSafeInteger(o.id)||o.id<=0||(orders.length&&o.id>=orders.at(-1).id)||
+        !o.items?.length||o.qty!==o.items.reduce((n,i)=>n+i.qty,0))throw new Error("订单明细不完整，已停止汇总。")
+      orders.push(o)
+    }
+    if(result.next!=null&&(!result.orders.length||result.next!==orders.at(-1).id))
+      throw new Error("分页信息不完整，请重新加载。")
+    before=result.next
+  }while(before!=null)
+  return {orders,date:filter.date,latest}
+}
+
+function csvRows(text){
+  if(text.includes("\uFFFD"))throw new Error("请将文件保存为 UTF-8 CSV。")
+  const rows=[]
+  let row=[],field="",inside=false,closed=false
+  const put=()=>{row.push(field.trim());field="";closed=false}
+  text=text.replace(/^\uFEFF/,"")+"\n"
+  for(let i=0;i<text.length;i++){
+    const ch=text[i]
+    if(inside){
+      if(ch==='"'){
+        if(text[i+1]==='"'){field+='"';i++}
+        else{inside=false;closed=true}
+      }else field+=ch
+    }else if(ch===",")put()
+    else if(ch==="\n"||ch==="\r"){
+      put()
+      if(row.some(Boolean))rows.push(row)
+      if(rows.length>2001)throw new Error("一次最多导入 2,000 行。")
+      row=[]
+      if(ch==="\r"&&text[i+1]==="\n")i++
+    }else if(ch==='"'&&!field&&!closed)inside=true
+    else if(closed||ch==='"')throw new Error("CSV 引号格式有误。")
+    else field+=ch
+  }
+  if(inside)throw new Error("CSV 引号未闭合。")
+  return rows
+}
+
+export function preview(csv,products){
+  const [fields,...rows]=csvRows(csv)
+  const keys=["货号","产品名称","价格","规格","出图备注"]
+  if(!fields||new Set(fields).size!==fields.length||fields.some(f=>!keys.includes(f))||
+    keys.slice(0,3).some(f=>!fields.includes(f)))throw new Error("请按模板填写货号、产品名称、价格等表头。")
+  if(!rows.length)throw new Error("没有可导入的产品。")
+  const existing=new Map(products.map(p=>[p.sku,p])),seen=new Set()
+  return rows.map((values,n)=>{
+    const fail=msg=>{throw new Error("第 "+(n+2)+" 行 · "+msg)}
+    if(values.length!==fields.length)fail("列数与表头不同。")
+    const get=name=>values[fields.indexOf(name)]
+    const sku=get("货号"),name=get("产品名称"),price=get("价格"),before=existing.get(sku)
+    const note=get("出图备注")??before?.note??"",spec=get("规格")??before?.spec??""
+    if(!sku||!name||sku.length>40||name.length>80||spec.length>48||note.length>120||
+       values.some(s=>/[\x00-\x1f]/.test(s))) fail("文本为空、过长或含控制字符。")
+    if(!/^\d{1,6}(\.\d{1,2})?$/.test(price))fail("价格应为 0 至 999999.99 元，最多两位小数。")
+    if(seen.has(sku))fail("货号重复。")
+    seen.add(sku)
+    const data={sku,name,price,note,spec}
+    if(before)Object.assign(data,{id:before.id,version:before.version,active:!!before.active})
+    const action=!before?"新增":before.name!==name||before.spec!==spec||before.note!==note||
+      before.cents!==Math.round(Number(price)*100)?"更新":"不变"
+    return {action,data,before}
+  })
+}
+
+export async function api(route,params={},body){
+  if(route==="daily"||route==="history"){
+    if(route==="daily"&&!/^\d{4}-\d{2}-\d{2}$/.test(params.date||""))
+      throw new Error("未能确认汇总日期，请检查数据库返回的北京时间。")
+    const result=await readOrders(params)
+    if(route==="daily")result.report=report(result.orders)
+    return result
+  }
+  if(route==="import" && body.csv!==undefined){
+    const {products}=await rpc("catalog")
+    return {plan:preview(body.csv,products)}
+  }
+  return rpc(route,body||params)
+}
