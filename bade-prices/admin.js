@@ -1,5 +1,5 @@
-import {workbook} from "./excel.js?v=manual-4"
-import {api,advanceOrders,lineKey} from "./business.js?v=manual-4"
+import {workbook,productTemplate,productFile} from "./excel.js?v=table-6"
+import {api,advanceOrders,lineKey} from "./business.js?v=table-6"
 import {user} from "./auth.js"
 import {$,esc,price,icon,brand,pastry,choice,empty,toast,openPanel,closePanel} from "./common.js?v=pastries-5"
 
@@ -477,7 +477,7 @@ async function commit(form,route,payload,message){
 function management(){
   const isProduct=page==="products", noun=isProduct?"产品":"门店"
   main.innerHTML=`<div class="headline"><h1>${routes[page][1]}</h1>
-   <div class="flex actions">${isProduct?`<button id="import">${icon("upload")}导入 CSV</button>`:""}
+   <div class="flex actions">${isProduct?`<button id="import">${icon("upload")}导入产品</button>`:""}
    <button id="new" class="primary">${icon("plus")}新增${noun}</button></div></div>
    <section class="card data"><div class="bar filters">
      <strong>已启用 ${catalog[page].filter(p=>p.active).length} / ${catalog[page].length} ${isProduct?"款":"家"}</strong>
@@ -506,7 +506,7 @@ function manageRows(){
       :`<td><b>${esc(p.name)}</b></td><td>${esc(p.style)}</td>`}
       <td>${p.active?badge("已启用","green"):badge("已停用")}</td>
       <td><button class="link">${icon("edit",16)}编辑</button></td></tr>`).join("")}</tbody></table></div>`:
-    empty("暂无匹配的资料",catalog[page].length?"请检查关键词或状态。":"点击右上角新增，或导入产品 CSV。")
+    empty("暂无匹配的资料",catalog[page].length?"请检查关键词或状态。":isProduct?"点击右上角新增，或从表格导入产品。":"点击右上角新增门店。")
   if(!records.length)return
   const picks=[...main.querySelectorAll("[data-record]:enabled")]
   const all=$("#all-records"),remove=$("#bulk-remove")
@@ -547,34 +547,140 @@ function edit(key){
   }
 }
 function importPanel(){
-  openPanel("批量导入产品",`<form class="pad form" id="upload">
-    <p>选择 UTF-8 编码的 CSV。按货号匹配已有产品，保留启用状态。缺少的选填列保留原值，列内留空则清空该字段。</p>
-    <a href="./template.csv" download="产品导入模板.csv" class="link">${icon("export")}下载空白模板</a>
-    <label>CSV 文件<input id="file" type="file" accept=".csv,text/csv" required></label>
-    <div id="preview"></div><p class="warning" hidden></p>
-    <button class="primary" disabled>确认导入</button></form>`,"wide")
-  let payload
+  openPanel("批量导入产品",`<form id="upload"><div class="pad form">
+    <div class="import-top">
+      <div class="switch" role="group" aria-label="导入方式">
+        <button type="button" id="from-file" aria-pressed="true">${icon("upload",16)}上传表格</button>
+        <button type="button" id="from-paste" aria-pressed="false">${icon("orders",16)}粘贴表格</button>
+      </div>
+      <div class="flex templates">
+        <button type="button" class="link" id="xlsx-template">${icon("export",16)}下载 Excel 模板</button>
+        <a href="./template.csv" download="产品导入模板.csv" class="link">CSV 模板</a>
+      </div>
+    </div>
+    <div id="file-area" class="import-source">
+      <label>选择 Excel 或 CSV 文件
+        <input id="file" type="file" accept=".xlsx,.csv,.tsv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+      </label>
+      <small>Excel、WPS 直接保存为 .xlsx 即可。普通中文 CSV 自动识别，无需转换编码。</small>
+      <label id="sheet-area" hidden>选择工作表<select id="worksheet"></select></label>
+    </div>
+    <label id="paste-area" class="import-source" hidden>从 Excel 或 WPS 复制，连同第一行表头一起粘贴
+      <textarea id="paste-grid" rows="4" spellcheck="false" placeholder="货号　产品名称　规格　价格　出图备注"></textarea>
+      <small>旧版 .xls 或含公式的表格也可以这样导入。</small>
+    </label>
+    <div class="import-help">必填 <b>货号、产品名称、价格</b>，规格和出图备注选填。每次最多 2,000 行、5 MB。
+      <small>同货号更新资料并保留启用状态。省略选填列会保留原值，保留该列但留空会清空原值。</small></div>
+    <div id="preview" aria-live="polite"></div><p class="warning" hidden role="alert"></p>
+    </div><div class="panel-bottom"><div class="flex actions"><button type="button" data-close>取消</button>
+    <button class="primary" disabled>确认导入</button></div></div></form>`,"wide")
   const form=$("#upload"), file=$("#file"), preview=$("#preview"), button=$(".primary",form)
-  file.onchange=async()=>{
-    const f=file.files[0]
-    button.disabled=true
-    preview.textContent=""
-    $(".warning",form).hidden=true
-    if(!f)return
-    try{
-      file.disabled=true
-      if(f.size>2_000_000)throw new Error("文件超过 2 MB，请分批导入。")
-      const csv=await f.text()
-      const result=await api("import",{},{csv})
-      payload={rows:result.plan.map(row=>row.data)}
-      preview.innerHTML=`<b>${["新增","更新","不变"].map(k=>k+" "+result.plan.filter(p=>p.action===k).length+" 款").join("　")}</b>
-      <div class="scroll sample"><table><thead><tr><th>操作</th><th>货号</th><th>产品 / 规格</th><th>价格</th><th>出图备注</th></tr></thead>
-      <tbody>${result.plan.map(({action,data:d,before})=>`<tr><td>${action}</td><td>${esc(d.sku)}</td><td>${esc(d.name)}<small>${esc(d.spec)}</small></td><td>${action==="更新"?price(before.cents)+" → ":""}¥${esc(d.price)}</td><td>${esc(d.note)}</td></tr>`).join("")}</tbody></table></div>`
-      button.disabled=!result.plan.some(p=>p.action!=="不变")
-    }catch(error){preview.textContent=error.message}
-    finally{file.disabled=false}
+  const paste=$("#paste-grid"),sheet=$("#worksheet"),warning=$(".warning",form)
+  const upload=$("#from-file"),clipboard=$("#from-paste")
+  let source,payload,revision=0,timer
+  $("#xlsx-template").onclick=()=>{
+    const a=document.createElement("a")
+    a.download="产品导入模板.xlsx"
+    a.href=URL.createObjectURL(productTemplate())
+    a.click()
+    setTimeout(()=>URL.revokeObjectURL(a.href),60000)
   }
-  form.onsubmit=e=>{e.preventDefault();commit(form,"import",payload,"导入完成")}
+  function reset(){
+    clearTimeout(timer)
+    payload=null
+    button.disabled=true
+    button.textContent="确认导入"
+    preview.textContent=""
+    warning.hidden=true
+    return ++revision
+  }
+  function switchMode(pasting){
+    reset()
+    $("#paste-area").hidden=!pasting
+    $("#file-area").hidden=pasting
+    upload.setAttribute("aria-pressed",!pasting)
+    clipboard.setAttribute("aria-pressed",pasting)
+    if(pasting){paste.focus();paste.oninput()}
+    else if(source)show(source)
+    else if(file.files.length)file.onchange()
+  }
+  upload.onclick=()=>switchMode(false)
+  clipboard.onclick=()=>switchMode(true)
+  function failed(id,error){
+    if(id!==revision||!form.isConnected)return
+    reset()
+    warning.hidden=false
+    warning.textContent=error.message||"无法读取文件，请复制表格后粘贴。"
+  }
+  file.onchange=async()=>{
+    const id=reset(),f=file.files[0]
+    source=null
+    sheet.innerHTML=""
+    $("#sheet-area").hidden=true
+    if(!f)return
+    preview.textContent="正在读取表格…"
+    try{
+      const next=await productFile(f)
+      if(id!==revision||!form.isConnected)return
+      source=next
+      sheet.innerHTML=next.names.map((s,i)=>choice(i,s,0)).join("")
+      $("#sheet-area").hidden=next.names.length<2
+      show(next)
+    }catch(error){failed(id,error)}
+  }
+  sheet.onchange=()=>show(source)
+  paste.oninput=()=>{
+    reset()
+    if(paste.value.trim())timer=setTimeout(()=>show({label:"粘贴表格",names:[],read:()=>paste.value}),200)
+  }
+  async function show(input){
+    const id=reset(),index=Number(sheet.value)||0
+    preview.textContent="正在生成预览…"
+    try{
+      const table=await input.read(index)
+      if(id!==revision||!form.isConnected)return
+      const {plan}=await api("import",{},{table})
+      if(id!==revision||!form.isConnected)return
+      const changed=plan.filter(p=>p.action!=="不变").length
+      const clear=plan.filter(({data:d,before:b})=>b&&(b.spec&&!d.spec||b.note&&!d.note)).length
+      const desc=[input.label,input.names[index]].filter(Boolean).join(" · ")
+      preview.innerHTML=`<div class="import-counts"><small>${esc(desc)}</small><b>${["新增","更新","不变"].map(k=>k+" "+plan.filter(p=>p.action===k).length+" 款").join("　")}</b></div>
+      ${plan.ignored.length?`<small>已忽略其余列　${esc(plan.ignored.join("、"))}</small>`:""}
+      ${clear?`<p class="warning">有 ${clear} 款产品的规格或备注将被清空，请核对。</p>`:""}
+      <div class="scroll sample"><table><thead><tr><th>操作</th><th>货号</th><th>产品 / 规格</th><th>价格</th><th>出图备注</th></tr></thead>
+      <tbody>${plan.map(({action,data:d,before})=>`<tr><td>${action}</td><td>${esc(d.sku)}</td><td>${esc(d.name)}<small>${esc(d.spec)}</small></td><td>${action==="更新"&&before.cents!==Math.round(Number(d.price)*100)?price(before.cents)+" → ":""}${price(Math.round(Number(d.price)*100))}</td><td>${esc(d.note)}</td></tr>`).join("")}</tbody></table></div>`
+      payload={rows:plan.filter(p=>p.action!=="不变").map(p=>p.data)}
+      button.disabled=!changed
+      button.textContent=changed?`确认导入 ${changed} 款`:"没有需要更新的产品"
+    }catch(error){failed(id,error)}
+  }
+  form.onsubmit=async e=>{
+    e.preventDefault()
+    if(!payload||button.disabled||!payload.rows.length)return
+    const panel=$("#panel")
+    panel.dataset.busy="1"
+    panel.oncancel=ev=>ev.preventDefault()
+    panel.inert=true
+    button.disabled=true
+    const text=button.textContent
+    button.textContent="正在导入…"
+    warning.hidden=true
+    try{
+      const result=await api("import",{},payload)
+      if(result?.ok!==true)throw new Error("未收到导入确认，请刷新产品列表核对。")
+    }catch(error){
+      warning.hidden=false
+      warning.textContent=error.message
+      button.disabled=false
+      button.textContent=text
+      return
+    }finally{panel.inert=false;panel.oncancel=null;delete panel.dataset.busy}
+    closePanel()
+    managementQuery=""
+    enabled="1"
+    await load()
+    toast("已导入 "+payload.rows.length+" 款产品")
+  }
 }
 
 async function download(){

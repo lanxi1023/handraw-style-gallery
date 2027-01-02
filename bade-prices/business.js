@@ -101,11 +101,20 @@ export async function advanceOrders(rows,stage,progress){
 }
 
 function csvRows(text){
-  if(text.includes("\uFFFD"))throw new Error("请将文件保存为 UTF-8 CSV。")
+  if(text.length>5_000_000)throw new Error("表格过大，请分批导入。")
+  if(text.includes("\uFFFD")||text.includes("\0"))throw new Error("有无法识别的字符，请上传原始 Excel 文件或直接粘贴表格。")
+  text=text.replace(/^\uFEFF/,"").replace(/^(?:[ \t]*\r?\n)+/,"")
+  const sep=/^sep=([,;\t])\r?\n/i.exec(text)
+  if(sep)text=text.slice(sep[0].length)
+  const head=text.split(/[\r\n]/,1)[0]
+  const delimiter=sep?.[1]||(head.includes("\t")?"\t":head.includes(";")&&!head.includes(",")?";":",")
   const rows=[]
-  let row=[],field="",inside=false,closed=false
-  const put=()=>{row.push(field.trim());field="";closed=false}
-  text=text.replace(/^\uFEFF/,"")+"\n"
+  let row=[],field="",inside=false,closed=false,line=1
+  const put=()=>{
+    if(row.length>=128)throw new Error("表格列太多，请复制需要的产品列再粘贴。")
+    row.push(field.trim());field="";closed=false
+  }
+  text+="\n"
   for(let i=0;i<text.length;i++){
     const ch=text[i]
     if(inside){
@@ -113,9 +122,10 @@ function csvRows(text){
         if(text[i+1]==='"'){field+='"';i++}
         else{inside=false;closed=true}
       }else field+=ch
-    }else if(ch===",")put()
+    }else if(ch===delimiter)put()
     else if(ch==="\n"||ch==="\r"){
       put()
+      row.sourceLine=line++
       if(row.some(Boolean))rows.push(row)
       if(rows.length>2001)throw new Error("一次最多导入 2,000 行。")
       row=[]
@@ -128,23 +138,44 @@ function csvRows(text){
   return rows
 }
 
-export function preview(csv,products){
-  const [fields,...rows]=csvRows(csv)
+export function preview(input,products){
+  const [header,...rows]=typeof input==="string"?csvRows(input):input
   const keys=["货号","产品名称","价格","规格","出图备注"]
-  if(!fields||new Set(fields).size!==fields.length||fields.some(f=>!keys.includes(f))||
-    keys.slice(0,3).some(f=>!fields.includes(f)))throw new Error("请按模板填写货号、产品名称、价格等表头。")
+  const aliases=new Map([
+    ["商品货号","货号"],["产品货号","货号"],["商品编码","货号"],["产品编码","货号"],["商品编号","货号"],["产品编号","货号"],["SKU","货号"],
+    ["品名","产品名称"],["名称","产品名称"],["商品名称","产品名称"],["产品名","产品名称"],["商品名","产品名称"],["产品","产品名称"],
+    ["零售价","价格"],["零售价格","价格"],["售价","价格"],["单价","价格"],["销售价","价格"],
+    ["产品规格","规格"],["商品规格","规格"],["备注","出图备注"]
+  ])
+  const fields=(header||[]).map(h=>{
+    const clean=h.replace(/\s/g,"").toUpperCase().replace(/[(（](?:元|必填|选填)[)）]$/,"")
+    return aliases.get(clean)||clean
+  })
+  const missing=keys.slice(0,3).filter(k=>!fields.includes(k))
+  if(missing.length)throw new Error("首行缺少"+missing.join("、")+"。请带上表头，或使用产品导入模板。")
+  const repeat=keys.find(k=>fields.indexOf(k)!==fields.lastIndexOf(k))
+  if(repeat)throw new Error("表头中的“"+repeat+"”有多列，请只保留一列。")
   if(!rows.length)throw new Error("没有可导入的产品。")
+  if(rows.length>2000)throw new Error("一次最多导入 2,000 行。")
   const existing=new Map(products.map(p=>[p.sku,p])),seen=new Set()
-  return rows.map((values,n)=>{
-    const fail=msg=>{throw new Error("第 "+(n+2)+" 行 · "+msg)}
-    if(values.length!==fields.length)fail("列数与表头不同。")
-    const get=name=>values[fields.indexOf(name)]
-    const sku=get("货号"),name=get("产品名称"),price=get("价格"),before=existing.get(sku)
+  const result=rows.flatMap((values,n)=>{
+    const fail=msg=>{throw new Error("第 "+(values.sourceLine||n+2)+" 行 · "+msg)}
+    if(values.some((v,i)=>v&&!fields[i]))fail("有内容的列缺少表头，请核对列数或分隔符。")
+    const get=name=>{
+      const col=fields.indexOf(name)
+      return col<0?undefined:values[col]??""
+    }
+    if(!keys.some(k=>get(k)))return []
+    const sku=get("货号"),name=get("产品名称"),before=existing.get(sku)
+    let price=get("价格").replace(/^[¥￥]\s*/,"").replace(/\s*元$/,"")
+    if(/^\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(price))price=price.replaceAll(",","")
     const note=get("出图备注")??before?.note??"",spec=get("规格")??before?.spec??""
-    if(!sku||!name||sku.length>40||name.length>80||spec.length>48||note.length>120||
-       values.some(s=>/[\x00-\x1f]/.test(s))) fail("文本为空、过长或含控制字符。")
+    if(!sku||!name)fail(!sku?"请填写货号。":"请填写产品名称。")
+    if(/^\d+(?:\.\d+)?[eE][+-]\d+$/.test(sku)||sku.startsWith("="))fail("货号可能已被自动转换，请按文本格式填写。")
+    if(sku.length>40||name.length>80||spec.length>48||note.length>120||
+       [sku,name,spec,note].some(s=>/[\x00-\x1f\x7f]/.test(s)))fail("文本过长或含换行等特殊字符。")
     if(!/^\d{1,6}(\.\d{1,2})?$/.test(price))fail("价格应为 0 至 999999.99 元，最多两位小数。")
-    if(seen.has(sku))fail("货号重复。")
+    if(seen.has(sku))fail("货号 "+sku+" 重复，请合并或更换货号。")
     seen.add(sku)
     const data={sku,name,price,note,spec}
     if(before)Object.assign(data,{id:before.id,version:before.version,active:!!before.active})
@@ -152,6 +183,9 @@ export function preview(csv,products){
       before.cents!==Math.round(Number(price)*100)?"更新":"不变"
     return {action,data,before}
   })
+  if(!result.length)throw new Error("没有可导入的产品。")
+  result.ignored=header.filter((h,i)=>h&&!keys.includes(fields[i]))
+  return result
 }
 
 export async function api(route,params={},body){
@@ -162,9 +196,9 @@ export async function api(route,params={},body){
     if(route==="daily")result.report=report(result.orders)
     return result
   }
-  if(route==="import" && body.csv!==undefined){
+  if(route==="import" && (body.csv!==undefined||body.table!==undefined)){
     const {products}=await rpc("catalog")
-    return {plan:preview(body.csv,products)}
+    return {plan:preview(body.table??body.csv,products)}
   }
   return rpc(route,body||params)
 }

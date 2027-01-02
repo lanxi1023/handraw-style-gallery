@@ -178,6 +178,39 @@ dialog header {position:sticky;top:0;display:flex;align-items:center;justify-con
 .detail-line small {margin-top:3px}
 .sample {max-height:250px;margin-top:12px}
 .sample table {min-width:550px;font-size:13px}
+.import-top,.import-counts {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+#upload .templates {gap:16px;font-size:13px}
+#upload .templates .link {min-height:36px}
+#upload .import-source {display:grid;gap:9px;background:var(--wash);padding:16px;border:1px dashed #d8bfa7;border-radius:12px}
+#upload input[type=file],#upload textarea {font:inherit;font-size:14px;font-weight:400;background:var(--paper);border:1px solid var(--line);color:var(--ink);min-width:0;width:100%;border-radius:9px;padding:9px}
+#upload input[type=file]::file-selector-button {font:inherit;border:none;border-radius:6px;background:var(--tint);color:var(--dark);font-weight:600;cursor:pointer;margin-right:12px;padding:7px 12px}
+#upload textarea {resize:vertical;min-height:105px}
+#upload textarea:focus-visible {outline:2px solid var(--blush)}
+#upload .import-help {font-size:13px;line-height:1.7;color:var(--text)}
+#upload small {font-size:13px;font-weight:400}
+#upload .import-counts {gap:5px;margin-bottom:6px}
+#upload .sample th {position:sticky;top:0;background:var(--wash)}
+#preview:empty {display:none}
+@media(max-width:650px){
+  #upload .sample table,#upload .sample tbody {display:block;min-width:0}
+  #upload .sample thead {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  #upload .sample tr {display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,auto);gap:3px 9px;padding:10px 0;border-top:1px solid var(--line)}
+  #upload .sample td {border:0;padding:0}
+  #upload .sample td:first-child {color:var(--dark);background:var(--tint);border-radius:5px;padding:2px 5px;font-size:12px;grid-row:1/3;align-self:start}
+  #upload .sample td:nth-child(2) {grid-row:2;grid-column:2;color:var(--muted);font-size:12px}
+  #upload .sample td:nth-child(3) {grid-row:1;grid-column:2;font-weight:600}
+  #upload .sample td:nth-child(4) {grid-column:3;grid-row:1/3;text-align:right;max-width:125px;color:var(--dark);font-weight:600}
+  #upload .sample td:last-child:not(:empty) {grid-column:2/4;font-size:12px}
+  #upload .sample td:last-child:empty {display:none}
+  #upload .sample td:last-child:not(:empty)::before {content:"备注  ";color:var(--muted)}
+}
+@media(max-width:520px){
+  #upload .import-top {gap:4px}
+  #upload .import-source {padding:12px}
+  #upload textarea {font-size:16px}
+  #upload .actions {width:100%}
+  #upload .primary {flex:1;min-height:44px}
+}
 @keyframes enter {from {opacity:.4;transform:translateY(7px)}}
 
 /* 门店报单 */
